@@ -2,8 +2,12 @@
 -- KPI Tracker V1 — Skema inti Supabase (PostgreSQL)
 -- Acuan: SPEC.md v0.1
 --
--- Cara pakai: jalankan SELURUH file ini sekali di Supabase SQL Editor
--- pada project yang masih kosong.
+-- Cara pakai: jalankan SELURUH file ini di Supabase SQL Editor.
+-- Aman di-run berkali-kali (idempotent): tabel/index yang sudah ada
+-- dilewati, fungsi/trigger/policy dibuat ulang, dan data dummy yang
+-- sudah ada tidak diduplikasi (ON CONFLICT DO NOTHING).
+-- Catatan: re-run TIDAK mengubah struktur tabel yang sudah ada
+-- (CREATE TABLE IF NOT EXISTS tidak menambah kolom baru).
 --
 -- Isi:
 --   0. Schema helper
@@ -28,7 +32,7 @@ create schema if not exists private;
 -- 1.1 users — profil aplikasi. Login tetap lewat Supabase Auth (auth.users).
 --     auth_user_id terisi otomatis saat user dengan email yang sama
 --     mengonfirmasi akun (lihat trigger di bagian 3).
-create table public.users (
+create table if not exists public.users (
   id            uuid primary key default gen_random_uuid(),
   auth_user_id  uuid unique references auth.users (id) on delete set null,
   name          text not null check (length(trim(name)) > 0),
@@ -37,10 +41,10 @@ create table public.users (
   active        boolean not null default true,
   created_at    timestamptz not null default now()
 );
-create unique index users_email_lower_key on public.users (lower(email));
+create unique index if not exists users_email_lower_key on public.users (lower(email));
 
 -- 1.2 clients
-create table public.clients (
+create table if not exists public.clients (
   id          uuid primary key default gen_random_uuid(),
   name        text not null check (length(trim(name)) > 0),
   industry    text,
@@ -50,7 +54,7 @@ create table public.clients (
 
 -- 1.3 client_assignments — member mana memegang klien mana.
 --     end_date NULL = masih aktif.
-create table public.client_assignments (
+create table if not exists public.client_assignments (
   id          uuid primary key default gen_random_uuid(),
   client_id   uuid not null references public.clients (id) on delete cascade,
   user_id     uuid not null references public.users (id) on delete cascade,
@@ -60,11 +64,11 @@ create table public.client_assignments (
   constraint client_assignments_dates_chk check (end_date is null or end_date >= start_date),
   constraint client_assignments_unique unique (client_id, user_id, start_date)
 );
-create index client_assignments_user_idx   on public.client_assignments (user_id);
-create index client_assignments_client_idx on public.client_assignments (client_id);
+create index if not exists client_assignments_user_idx   on public.client_assignments (user_id);
+create index if not exists client_assignments_client_idx on public.client_assignments (client_id);
 
 -- 1.4 projects
-create table public.projects (
+create table if not exists public.projects (
   id          uuid primary key default gen_random_uuid(),
   client_id   uuid not null references public.clients (id) on delete restrict,
   name        text not null check (length(trim(name)) > 0),
@@ -76,7 +80,7 @@ create table public.projects (
   -- dipakai FK komposit di progress_entries (project harus milik client yang sama)
   constraint projects_id_client_key unique (id, client_id)
 );
-create index projects_client_idx on public.projects (client_id);
+create index if not exists projects_client_idx on public.projects (client_id);
 
 -- 1.5 progress_entries — satu baris = satu kejadian/progres (event-based).
 --     kpi_definition_id: 1..9 sesuai KPI-01..KPI-09 di SPEC.md
@@ -85,7 +89,7 @@ create index projects_client_idx on public.projects (client_id);
 --     event_date = tanggal kejadian (menentukan periode KPI).
 --     created_at = tanggal input (diisi server, tidak bisa diubah).
 --     verified_by / verified_at juga diisi saat entri DITOLAK (rejected).
-create table public.progress_entries (
+create table if not exists public.progress_entries (
   id                 uuid primary key default gen_random_uuid(),
   kpi_definition_id  smallint not null check (kpi_definition_id between 1 and 9),
   client_id          uuid not null references public.clients (id) on delete restrict,
@@ -111,11 +115,11 @@ create table public.progress_entries (
     or (status in ('draft', 'submitted')   and verified_by is null     and verified_at is null)
   )
 );
-create index progress_entries_client_date_idx on public.progress_entries (client_id, event_date);
-create index progress_entries_kpi_date_idx    on public.progress_entries (kpi_definition_id, event_date);
-create index progress_entries_project_idx     on public.progress_entries (project_id) where project_id is not null;
-create index progress_entries_created_by_idx  on public.progress_entries (created_by);
-create index progress_entries_status_idx      on public.progress_entries (status);
+create index if not exists progress_entries_client_date_idx on public.progress_entries (client_id, event_date);
+create index if not exists progress_entries_kpi_date_idx    on public.progress_entries (kpi_definition_id, event_date);
+create index if not exists progress_entries_project_idx     on public.progress_entries (project_id) where project_id is not null;
+create index if not exists progress_entries_created_by_idx  on public.progress_entries (created_by);
+create index if not exists progress_entries_status_idx      on public.progress_entries (status);
 
 -- ---------------------------------------------------------------------
 -- 2. FUNGSI HELPER RLS (security definer agar tidak rekursif terhadap RLS)
@@ -242,6 +246,7 @@ begin
 end;
 $$;
 
+drop trigger if exists progress_entries_guard on public.progress_entries;
 create trigger progress_entries_guard
 before insert or update on public.progress_entries
 for each row execute function private.progress_entries_guard();
@@ -266,6 +271,7 @@ begin
 end;
 $$;
 
+drop trigger if exists on_auth_user_confirmed on auth.users;
 create trigger on_auth_user_confirmed
 after insert or update of email_confirmed_at on auth.users
 for each row execute function private.link_auth_user();
@@ -289,6 +295,7 @@ begin
 end;
 $$;
 
+drop trigger if exists users_link_existing_auth_user on public.users;
 create trigger users_link_existing_auth_user
 before insert or update of email on public.users
 for each row execute function private.link_existing_auth_user();
@@ -310,46 +317,55 @@ alter table public.projects           enable row level security;
 alter table public.progress_entries   enable row level security;
 
 -- 4.1 users
+drop policy if exists users_admin_all on public.users;
 create policy users_admin_all on public.users
   for all to authenticated
   using ((select private.is_admin()))
   with check ((select private.is_admin()));
 
+drop policy if exists users_select_self on public.users;
 create policy users_select_self on public.users
   for select to authenticated
   using (auth_user_id = (select auth.uid()) and active);
 
 -- 4.2 clients
+drop policy if exists clients_admin_all on public.clients;
 create policy clients_admin_all on public.clients
   for all to authenticated
   using ((select private.is_admin()))
   with check ((select private.is_admin()));
 
+drop policy if exists clients_member_select on public.clients;
 create policy clients_member_select on public.clients
   for select to authenticated
   using (private.is_assigned_to_client(id));
 
 -- 4.3 client_assignments
+drop policy if exists client_assignments_admin_all on public.client_assignments;
 create policy client_assignments_admin_all on public.client_assignments
   for all to authenticated
   using ((select private.is_admin()))
   with check ((select private.is_admin()));
 
+drop policy if exists client_assignments_member_select_own on public.client_assignments;
 create policy client_assignments_member_select_own on public.client_assignments
   for select to authenticated
   using (user_id = (select private.current_user_id()));
 
 -- 4.4 projects
+drop policy if exists projects_admin_all on public.projects;
 create policy projects_admin_all on public.projects
   for all to authenticated
   using ((select private.is_admin()))
   with check ((select private.is_admin()));
 
+drop policy if exists projects_member_select on public.projects;
 create policy projects_member_select on public.projects
   for select to authenticated
   using (private.is_assigned_to_client(client_id));
 
 -- 4.5 progress_entries
+drop policy if exists progress_entries_admin_all on public.progress_entries;
 create policy progress_entries_admin_all on public.progress_entries
   for all to authenticated
   using ((select private.is_admin()))
@@ -357,11 +373,13 @@ create policy progress_entries_admin_all on public.progress_entries
 
 -- Member melihat semua entri klien yang di-assign ke dia
 -- (perlu untuk menghitung KPI klien tsb di dashboard personal)
+drop policy if exists progress_entries_member_select on public.progress_entries;
 create policy progress_entries_member_select on public.progress_entries
   for select to authenticated
   using (private.is_assigned_to_client(client_id));
 
 -- Member menambah entri (draft/submitted) hanya untuk klien yang di-assign
+drop policy if exists progress_entries_member_insert on public.progress_entries;
 create policy progress_entries_member_insert on public.progress_entries
   for insert to authenticated
   with check (
@@ -371,6 +389,7 @@ create policy progress_entries_member_insert on public.progress_entries
   );
 
 -- Member mengedit entri miliknya selama masih draft/submitted
+drop policy if exists progress_entries_member_update on public.progress_entries;
 create policy progress_entries_member_update on public.progress_entries
   for update to authenticated
   using (
@@ -385,6 +404,7 @@ create policy progress_entries_member_update on public.progress_entries
   );
 
 -- Member hanya bisa menghapus DRAFT miliknya (entri submitted tidak dihapus — audit)
+drop policy if exists progress_entries_member_delete on public.progress_entries;
 create policy progress_entries_member_delete on public.progress_entries
   for delete to authenticated
   using (
@@ -402,19 +422,22 @@ create policy progress_entries_member_delete on public.progress_entries
 insert into public.users (id, name, email, role, active) values
   ('11111111-0000-0000-0000-000000000001', 'Budi Santoso (BM)', 'admin@example.com',   'admin',  true),
   ('11111111-0000-0000-0000-000000000002', 'Sari Wijaya',       'member1@example.com', 'member', true),
-  ('11111111-0000-0000-0000-000000000003', 'Andi Pratama',      'member2@example.com', 'member', true);
+  ('11111111-0000-0000-0000-000000000003', 'Andi Pratama',      'member2@example.com', 'member', true)
+on conflict do nothing;
 
 -- 5.2 Clients
 insert into public.clients (id, name, industry, status) values
   ('22222222-0000-0000-0000-000000000001', 'PT Nusantara Logistik', 'Logistik',   'active'),
   ('22222222-0000-0000-0000-000000000002', 'PT Sentosa Retail',     'Retail',     'active'),
-  ('22222222-0000-0000-0000-000000000003', 'PT Agro Lestari',       'Agrikultur', 'active');
+  ('22222222-0000-0000-0000-000000000003', 'PT Agro Lestari',       'Agrikultur', 'active')
+on conflict do nothing;
 
 -- 5.3 Assignments: Sari -> Nusantara + Sentosa, Andi -> Agro
 insert into public.client_assignments (client_id, user_id, start_date, end_date) values
   ('22222222-0000-0000-0000-000000000001', '11111111-0000-0000-0000-000000000002', '2026-01-01', null),
   ('22222222-0000-0000-0000-000000000002', '11111111-0000-0000-0000-000000000002', '2026-01-01', null),
-  ('22222222-0000-0000-0000-000000000003', '11111111-0000-0000-0000-000000000003', '2026-01-01', null);
+  ('22222222-0000-0000-0000-000000000003', '11111111-0000-0000-0000-000000000003', '2026-01-01', null)
+on conflict do nothing;
 
 -- 5.4 Projects (4 ongoing, 1 closed)
 insert into public.projects (id, client_id, name, status, start_date, end_date) values
@@ -422,7 +445,8 @@ insert into public.projects (id, client_id, name, status, start_date, end_date) 
   ('33333333-0000-0000-0000-000000000002', '22222222-0000-0000-0000-000000000001', 'Driver Last-Mile Jakarta',        'ongoing', '2026-11-25', null),
   ('33333333-0000-0000-0000-000000000003', '22222222-0000-0000-0000-000000000002', 'SPG Toko Akhir Tahun 2026',       'ongoing', '2026-10-01', null),
   ('33333333-0000-0000-0000-000000000004', '22222222-0000-0000-0000-000000000002', 'Stock Opname Tengah Tahun 2026',  'closed',  '2026-06-01', '2026-06-30'),
-  ('33333333-0000-0000-0000-000000000005', '22222222-0000-0000-0000-000000000003', 'Panen & Sortir Kebun Lampung',    'ongoing', '2026-07-15', null);
+  ('33333333-0000-0000-0000-000000000005', '22222222-0000-0000-0000-000000000003', 'Panen & Sortir Kebun Lampung',    'ongoing', '2026-07-15', null)
+on conflict do nothing;
 
 -- 5.5 Progress entries (10 contoh, event_date 1–6 Des 2026)
 insert into public.progress_entries
@@ -495,7 +519,8 @@ values
   ('44444444-0000-0000-0000-000000000010', 8, '22222222-0000-0000-0000-000000000002', '33333333-0000-0000-0000-000000000003', null,
    'complexity_assessed', '2026-12-06', null, 'Medium', 'Draft, menunggu input tim ops',
    null,
-   '11111111-0000-0000-0000-000000000002', '2026-12-06 16:20+07', 'draft', null, null);
+   '11111111-0000-0000-0000-000000000002', '2026-12-06 16:20+07', 'draft', null, null)
+on conflict do nothing;
 
 commit;
 
