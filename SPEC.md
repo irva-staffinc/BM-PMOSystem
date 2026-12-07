@@ -11,11 +11,11 @@
 
 ## 1. Ringkasan
 
-KPI Tracker adalah web app internal untuk Business Manager (BM) dan tim. Tujuannya mengotomasi pelaporan KPI.
+KPI Tracker adalah web app internal untuk Business Manager (BM) dan tim PMO (Project Management Officer). Tujuannya mengotomasi pelaporan KPI.
 
 Prinsip utama:
 
-1. **Event-based, bukan harian.** Member mengisi entri hanya saat ada progres atau kejadian (survei CSAT masuk, PKS ditandatangani, worker join, dan sebagainya). Tidak ada kewajiban isi harian.
+1. **Event-based, bukan harian.** PMO mengisi entri hanya saat ada progres atau kejadian (survei CSAT masuk, PKS ditandatangani, worker join, dan sebagainya). Tidak ada kewajiban isi harian.
 2. **KPI dihitung otomatis** dari kumpulan entri dalam periode berjalan (bulan atau kuartal). Tidak ada input angka KPI manual.
 3. **Dua tanggal terpisah untuk audit:**
    - `event_date`: tanggal kejadian sebenarnya, diisi user. Menentukan periode KPI tempat entri dihitung.
@@ -37,7 +37,9 @@ Prinsip utama:
 | Klien aktif | Klien berstatus `active` pada `eval_date`. |
 | Project aktif | Project berstatus `active` atau `ongoing` pada `eval_date`. Dalam spec ini "project ongoing" (KPI-02) = "project aktif" (KPI-07, KPI-08). |
 | Worker aktif | Worker yang sedang ditempatkan (deployed) di klien pada `eval_date`. |
-| PIC / Member assigned | Member yang di-assign ke klien. Satu klien bisa punya ≥ 1 member. |
+| BM (Business Manager) | Pemilik KPI dan penanggung jawab laporan. Di sistem memakai role `admin`. |
+| PMO | Project Management Officer yang memegang klien dan mengisi progres. Di sistem memakai role `member`. |
+| PIC / PMO assigned | PMO yang di-assign ke klien. Satu klien bisa punya ≥ 1 PMO. |
 | pp | Percentage point (poin persentase). |
 
 ### 2.1 Aturan entri (berlaku untuk semua KPI)
@@ -48,9 +50,9 @@ Prinsip utama:
 | Field opsional | `project_id`, `worker_id`, `notes`. |
 | `event_date` | Tidak boleh lebih dari hari ini (tidak boleh tanggal masa depan). |
 | Penentuan periode | Entri masuk ke periode tempat `event_date` berada, bukan `created_at`. |
-| Entri terlambat (late entry) | Ditandai otomatis jika `created_at − event_date > 7 hari` (default, bisa diatur Admin). Entri tetap dihitung, tapi diberi badge "Terlambat" dan tercatat di audit log. |
-| Entri pasca-laporan | Jika `event_date` jatuh di bulan yang laporannya sudah disubmit, entri diterima dengan tanda "Revisi pasca-laporan". Laporan yang sudah disubmit tidak berubah. Admin bisa memilih menerbitkan revisi laporan. |
-| Status entri | `submitted` → `verified` atau `rejected` (oleh Admin). Member bisa mengedit entri miliknya selama masih `submitted`. Setelah `verified`, hanya Admin yang bisa mengedit, dan wajib mengisi alasan. |
+| Entri terlambat (late entry) | Ditandai otomatis jika `created_at − event_date > 7 hari` (default, bisa diatur BM). Entri tetap dihitung, tapi diberi badge "Terlambat" dan tercatat di audit log. |
+| Entri pasca-laporan | Jika `event_date` jatuh di bulan yang laporannya sudah disubmit, entri diterima dengan tanda "Revisi pasca-laporan". Laporan yang sudah disubmit tidak berubah. BM bisa memilih menerbitkan revisi laporan. |
+| Status entri | `submitted` → `verified` atau `rejected` (oleh BM). PMO bisa mengedit entri miliknya selama masih `submitted`. Setelah `verified`, hanya BM yang bisa mengedit, dan wajib mengisi alasan. |
 | Hapus | Tidak ada hard delete. Entri bisa di-`void` (dengan alasan). Entri yang di-void tidak dihitung tapi tetap tersimpan di audit log. |
 | Entri yang dihitung | Dashboard (provisional): `submitted` + `verified`. Laporan resmi (MBR): hanya `verified`. Lihat keputusan D-07. |
 
@@ -145,7 +147,7 @@ Jika penyebut = 0 (misalnya tidak ada project aktif), nilai KPI = `N/A` dan stat
 |---|---|
 | Periode | Bulanan |
 | Tipe | Berbasis kejadian (akumulasi nilai dalam bulan) |
-| Entri | "Realisasi capital multiplier": `client_id`, `actual_value`, `event_date`, `evidence`. Target per klien per bulan diatur Admin di menu Target, bukan diisi member. |
+| Entri | "Realisasi capital multiplier": `client_id`, `actual_value`, `event_date`, `evidence`. Target per klien per bulan diatur BM di menu Target, bukan diisi PMO. |
 | Rumus per klien | **TBD (D-01).** Usulan sementara: `CM_klien(M) = Σ actual_value (event_date di bulan M) ÷ target_klien(M)`. |
 | Rumus agregat | **TBD (D-01).** Usulan sementara: `KPI-05(M) = jumlah klien dengan CM_klien ≥ 1,00 ÷ jumlah klien yang punya target × 100%`. Rata-rata CM ditampilkan sebagai informasi. |
 | Target | **TBD.** Usulan: setiap klien CM ≥ 1,00. |
@@ -197,8 +199,8 @@ Jika penyebut = 0 (misalnya tidak ada project aktif), nilai KPI = `N/A` dan stat
 | Deadline | **Tanggal 8 bulan M+1, pukul 23:59 WIB.** Tidak bergeser walaupun jatuh di akhir pekan atau hari libur (default, lihat D-13). |
 | Draft otomatis | Dibuat sistem pada **tanggal 1 bulan M+1 pukul 00:05 WIB**, berisi: KPI-03 s.d. KPI-08 untuk bulan M; KPI-01 dan KPI-02 kuartal berjalan (quarter-to-date, atau final jika M adalah bulan akhir kuartal); daftar item merah/at risk; daftar entri terlambat dan entri yang belum diverifikasi. |
 | Pembaruan draft | Draft dihitung ulang otomatis setiap ada entri baru atau verifikasi untuk bulan M, sampai laporan disubmit. |
-| Input manual Admin | Narasi/komentar per KPI, highlight, kendala, dan rencana bulan berikutnya. Angka KPI tidak bisa diubah manual. |
-| Submit | Hanya Admin. Saat submit, sistem membuat snapshot (angka + daftar entri yang dipakai) dan mengunci laporan. Ekspor PDF tersedia. |
+| Input manual BM | Narasi/komentar per KPI, highlight, kendala, dan rencana bulan berikutnya. Angka KPI tidak bisa diubah manual. |
+| Submit | Hanya BM. Saat submit, sistem membuat snapshot (angka + daftar entri yang dipakai) dan mengunci laporan. Ekspor PDF tersedia. |
 | Status | **Tepat waktu**: disubmit ≤ deadline. **Terlambat**: disubmit setelah deadline. **Belum submit**: belum disubmit. |
 | Rumus | Per bulan: tercapai jika Tepat waktu. Tahunan (informasi): `jumlah bulan tepat waktu ÷ jumlah bulan × 100%`. |
 | Target | 100% tepat waktu. |
@@ -215,7 +217,7 @@ Jika penyebut = 0 (misalnya tidak ada project aktif), nilai KPI = `N/A` dan stat
 | D-01 | **Rumus Capital Multiplier** (KPI-05) | (a) Apa yang dimaksud "aktual" (revenue, GMV, modal yang diputar, margin, atau lainnya)? (b) Apa satuan target dan siapa yang menetapkannya? (c) Agregatnya % klien yang mencapai target, atau rata-rata rasio? (d) Target ≥ 1,00 atau angka lain? | Usulan: `CM_klien = Σ aktual ÷ target`; agregat = % klien dengan CM ≥ 1,00. | KPI-05 tampil sebagai "Belum dikonfigurasi" dan tidak masuk status keseluruhan maupun MBR. | ⬜ TBD |
 | D-02 | **Dokumen wajib compliance** (KPI-03) | Dokumen apa saja yang wajib lengkap agar worker dianggap compliant? Apakah sama untuk semua klien atau berbeda per klien/jenis kontrak? | Contoh kandidat (perlu dikonfirmasi): KTP, NPWP, kontrak kerja bertanda tangan, BPJS Ketenagakerjaan, BPJS Kesehatan, rekening bank, NDA. | Syarat (c) KPI-03 tidak bisa dicek. Sementara KPI-03 hanya mengecek kontrak aktif + tanda tangan, dengan label "parsial". | ⬜ TBD |
 | D-03 | **Kanal reminder** | Lewat kanal apa reminder dan flag dikirim? | Opsi: In-app (selalu aktif), Email, WhatsApp, Slack/Google Chat. Usulan: in-app + email di fase 1, WhatsApp di fase 2. | Reminder hanya tampil in-app (notifikasi dan banner). | ⬜ TBD |
-| D-04 | **Sumber data existing** | Dari mana data master klien, project, worker, kontrak, dan PKS diambil? Apakah ada data historis yang perlu diimpor? | Opsi: (a) Google Sheets yang ada sekarang; (b) HRIS/ERP internal (sebutkan sistemnya); (c) input manual di app. Perlu juga: format, pemilik data, dan frekuensi sinkronisasi (sekali impor vs berkala). | Data master diinput manual oleh Admin. Tidak ada data historis untuk perbandingan periode lalu. | ⬜ TBD |
+| D-04 | **Sumber data existing** | Dari mana data master klien, project, worker, kontrak, dan PKS diambil? Apakah ada data historis yang perlu diimpor? | Opsi: (a) Google Sheets yang ada sekarang; (b) HRIS/ERP internal (sebutkan sistemnya); (c) input manual di app. Perlu juga: format, pemilik data, dan frekuensi sinkronisasi (sekali impor vs berkala). | Data master diinput manual oleh BM. Tidak ada data historis untuk perbandingan periode lalu. | ⬜ TBD |
 
 ### 4.2 Keputusan tambahan — sudah ada default, mohon dikonfirmasi
 
@@ -230,7 +232,7 @@ Jika penyebut = 0 (misalnya tidak ada project aktif), nilai KPI = `N/A` dan stat
 | D-11 | Masa tenggang project baru (KPI-07, KPI-08) | 14 hari sejak project mulai | ⬜ Konfirmasi |
 | D-12 | Masa berlaku complexity assessment | Tidak kedaluwarsa (opsi: re-assess tiap 6 bulan) | ⬜ Konfirmasi |
 | D-13 | Deadline MBR jatuh di hari libur | Tetap tanggal 8, tidak bergeser | ⬜ Konfirmasi |
-| D-14 | Cut-off entri member untuk bulan M | Tanggal 5 bulan M+1 pukul 23:59 WIB. Setelahnya entri tetap bisa masuk, ditandai terlambat, dan perlu verifikasi Admin sebelum masuk MBR. | ⬜ Konfirmasi |
+| D-14 | Cut-off entri PMO untuk bulan M | Tanggal 5 bulan M+1 pukul 23:59 WIB. Setelahnya entri tetap bisa masuk, ditandai terlambat, dan perlu verifikasi BM sebelum masuk MBR. | ⬜ Konfirmasi |
 
 ---
 
@@ -269,7 +271,7 @@ Contoh dengan T = 100%: 100% = On Track; 90,0–99,9% = At Risk (selama periode 
 
 ### 5.4 Status keseluruhan (roll-up)
 
-Berlaku untuk dashboard Admin (semua klien) dan dashboard personal Member (klien yang di-assign saja):
+Berlaku untuk dashboard BM (semua klien) dan dashboard personal PMO (klien yang di-assign saja):
 
 - **Off Track** jika ada ≥ 1 KPI Off Track.
 - **At Risk** jika tidak ada yang Off Track dan ada ≥ 1 KPI At Risk.
@@ -287,23 +289,23 @@ Semua jadwal memakai WIB. Kanal pengiriman bergantung pada D-03; notifikasi in-a
 | Kapan | Kondisi | Aksi | Penerima |
 |---|---|---|---|
 | Tanggal 20, 00:00 | Klien aktif belum submit pulse check bulan berjalan | Klien diberi flag **"Pulse check belum submit"** di dashboard. Status KPI-04 menjadi At Risk. | — |
-| Tanggal 20 s.d. akhir bulan, setiap hari kerja 09:00 | Flag masih aktif | Reminder berisi daftar klien yang belum submit | Member PIC klien tersebut |
-| Tanggal 20, 25, dan hari terakhir bulan, 09:00 | Ada flag aktif | Digest: jumlah dan daftar klien belum submit per member | Admin |
-| Tanggal 1 bulan berikutnya | Masih ada klien belum submit | Flag berubah menjadi **"Terlewat"**, KPI-04 bulan lalu Off Track, dan masuk daftar merah di draft MBR. | Admin + Member PIC |
+| Tanggal 20 s.d. akhir bulan, setiap hari kerja 09:00 | Flag masih aktif | Reminder berisi daftar klien yang belum submit | PMO PIC klien tersebut |
+| Tanggal 20, 25, dan hari terakhir bulan, 09:00 | Ada flag aktif | Digest: jumlah dan daftar klien belum submit per PMO | BM |
+| Tanggal 1 bulan berikutnya | Masih ada klien belum submit | Flag berubah menjadi **"Terlewat"**, KPI-04 bulan lalu Off Track, dan masuk daftar merah di draft MBR. | BM + PMO PIC |
 
 ### 6.2 Monthly Business Report (KPI-09) — tanggal 1, 5, 7
 
 | Kapan | Isi reminder | Penerima |
 |---|---|---|
-| **Tanggal 1, 09:00** | "Draft MBR bulan [M] sudah tersedia. Lengkapi entri progres bulan [M] paling lambat tanggal 5 (cut-off, D-14)." | Admin + semua Member |
-| **Tanggal 5, 09:00** | "Hari ini cut-off entri bulan [M]." Daftar entri milik member yang masih `submitted` atau ditolak, plus item yang masih kosong (misalnya klien tanpa pulse check, project tanpa dokumen). | Member (yang punya item terbuka) + Admin (rekap jumlah entri menunggu verifikasi) |
-| **Tanggal 7, 09:00** | "H-1: MBR wajib disubmit besok (tanggal 8)." Ringkasan: jumlah entri belum diverifikasi dan KPI merah. | Admin |
-| Tanggal 8, 09:00 *(tambahan)* | "Hari ini batas submit MBR, 23:59 WIB." | Admin |
-| Tanggal 9 dst., setiap hari kerja 09:00 *(tambahan)* | "MBR bulan [M] terlambat [N] hari." Berhenti setelah submit. | Admin |
+| **Tanggal 1, 09:00** | "Draft MBR bulan [M] sudah tersedia. Lengkapi entri progres bulan [M] paling lambat tanggal 5 (cut-off, D-14)." | BM + semua PMO |
+| **Tanggal 5, 09:00** | "Hari ini cut-off entri bulan [M]." Daftar entri milik PMO yang masih `submitted` atau ditolak, plus item yang masih kosong (misalnya klien tanpa pulse check, project tanpa dokumen). | PMO (yang punya item terbuka) + BM (rekap jumlah entri menunggu verifikasi) |
+| **Tanggal 7, 09:00** | "H-1: MBR wajib disubmit besok (tanggal 8)." Ringkasan: jumlah entri belum diverifikasi dan KPI merah. | BM |
+| Tanggal 8, 09:00 *(tambahan)* | "Hari ini batas submit MBR, 23:59 WIB." | BM |
+| Tanggal 9 dst., setiap hari kerja 09:00 *(tambahan)* | "MBR bulan [M] terlambat [N] hari." Berhenti setelah submit. | BM |
 
 ### 6.3 Countdown ke tanggal 8
 
-- Ditampilkan sebagai banner di dashboard Admin dan Member mulai **tanggal 1 s.d. MBR disubmit**.
+- Ditampilkan sebagai banner di dashboard BM dan PMO mulai **tanggal 1 s.d. MBR disubmit**.
 - Hitungan: `D = 8 − tanggal hari ini` (WIB).
 
 | Tanggal | Teks banner | Warna |
@@ -314,15 +316,15 @@ Semua jadwal memakai WIB. Kanal pengiriman bergantung pada D-03; notifikasi in-a
 | ≥ 9, belum submit | "MBR [Bulan M]: Terlambat [N] hari" | Merah |
 | Sudah submit | "MBR [Bulan M] terkirim [tanggal, jam]", lalu banner hilang | Hijau |
 
-- Banner Member juga menampilkan jumlah entri miliknya yang masih terbuka untuk bulan M.
+- Banner PMO juga menampilkan jumlah entri miliknya yang masih terbuka untuk bulan M.
 
 ### 6.4 Reminder lain (dari definisi KPI)
 
 | Pemicu | Aksi | Penerima |
 |---|---|---|
-| PKS berakhir ≤ 30 hari lagi (KPI-02) | Notifikasi sekali saat masuk jendela 30 hari, lalu sekali lagi pada H-7 | Member PIC + Admin |
-| Kontrak worker berakhir ≤ 30 hari lagi (KPI-03) | Sama seperti di atas | Member PIC + Admin |
-| Project baru melewati masa tenggang 14 hari tanpa Project Overview atau assessment (KPI-07, KPI-08) | Notifikasi sekali | Member PIC |
+| PKS berakhir ≤ 30 hari lagi (KPI-02) | Notifikasi sekali saat masuk jendela 30 hari, lalu sekali lagi pada H-7 | PMO PIC + BM |
+| Kontrak worker berakhir ≤ 30 hari lagi (KPI-03) | Sama seperti di atas | PMO PIC + BM |
+| Project baru melewati masa tenggang 14 hari tanpa Project Overview atau assessment (KPI-07, KPI-08) | Notifikasi sekali | PMO PIC |
 
 ---
 
@@ -330,21 +332,21 @@ Semua jadwal memakai WIB. Kanal pengiriman bergantung pada D-03; notifikasi in-a
 
 ### 7.1 Matriks akses
 
-| Kemampuan | Admin (BM) | Member |
+| Kemampuan | BM (role `admin`) | PMO (role `member`) |
 |---|---|---|
 | Lihat klien | Semua klien | Hanya klien yang di-assign |
 | Tombol "Tambah Progres" (buat entri) | Ya, semua klien | Ya, hanya klien yang di-assign |
 | Edit entri | Semua entri (wajib isi alasan jika sudah `verified`) | Hanya entri miliknya yang masih `submitted` |
 | Void entri | Ya (alasan wajib) | Hanya entri miliknya yang masih `submitted` (alasan wajib) |
 | Verifikasi / tolak entri | Ya | Tidak |
-| Dashboard | Agregat semua klien + filter per member/klien/project | Personal: hanya klien yang di-assign |
-| Lihat data member lain | Ya | **Tidak** |
+| Dashboard | Agregat semua klien + filter per PMO/klien/project | Personal: hanya klien yang di-assign |
+| Lihat data PMO lain | Ya | **Tidak** |
 | Atur target dan parameter (margin, masa tenggang, dan sebagainya) | Ya | **Tidak** (hanya bisa melihat target klien yang di-assign) |
 | Kelola master data (klien, project, worker, assignment) | Ya | Tidak |
 | Generate, edit narasi, submit MBR | Ya | Tidak (bisa melihat status countdown) |
 | Audit log | Ya, lengkap | Tidak (hanya riwayat entri miliknya) |
 
-### 7.2 Alur "Tambah Progres" (Member)
+### 7.2 Alur "Tambah Progres" (PMO)
 
 1. Pilih klien (hanya yang di-assign).
 2. Pilih jenis progres (daftar jenis entri dari §3).
@@ -359,9 +361,9 @@ Setiap kejadian berikut dicatat dan tidak bisa diubah atau dihapus:
 
 - Buat, edit, void, verifikasi, dan tolak entri. Edit mencatat nilai sebelum dan sesudah.
 - Perubahan target dan parameter.
-- Perubahan master data dan assignment klien–member.
+- Perubahan master data dan assignment klien–PMO.
 - Generate, submit, dan revisi MBR.
-- Login Admin.
+- Login BM.
 
 Field log: `timestamp` (WIB), `actor`, `action`, `object_type`, `object_id`, `before`, `after`, `reason`.
 
@@ -375,7 +377,7 @@ Field log: `timestamp` (WIB), `actor`, `action`, `object_type`, `object_id`, `be
 ## 8. Di Luar Lingkup (v0.1)
 
 - Integrasi otomatis dengan sistem eksternal (bergantung pada D-04).
-- Form survei CSAT atau pulse check yang diisi langsung oleh klien. Di v0.1, member menginput hasilnya.
+- Form survei CSAT atau pulse check yang diisi langsung oleh klien. Di v0.1, PMO menginput hasilnya.
 - Aplikasi mobile native. Web app dibuat responsif.
 - Approval berjenjang di atas BM.
 
@@ -384,8 +386,8 @@ Field log: `timestamp` (WIB), `actor`, `action`, `object_type`, `object_id`, `be
 ## 9. Kriteria Penerimaan (ringkas)
 
 1. Entri dengan `event_date` di bulan M tapi `created_at` di bulan M+1 dihitung ke bulan M dan ditandai terlambat jika > 7 hari.
-2. Member tidak bisa melihat klien, entri, atau dashboard milik member lain, baik lewat UI maupun API.
-3. Member tidak bisa mengubah target (UI tidak menampilkan opsi tersebut dan API menolak dengan 403).
+2. PMO tidak bisa melihat klien, entri, atau dashboard milik PMO lain, baik lewat UI maupun API.
+3. PMO tidak bisa mengubah target (UI tidak menampilkan opsi tersebut dan API menolak dengan 403).
 4. Pada tanggal 20, klien aktif tanpa pulse check otomatis ter-flag dan PIC menerima reminder.
 5. Pada tanggal 1 pukul 00:05 WIB, draft MBR bulan sebelumnya otomatis tersedia dengan angka sesuai rumus §3.
 6. Reminder MBR terkirim tanggal 1, 5, dan 7, dan countdown tampil sesuai §6.3.

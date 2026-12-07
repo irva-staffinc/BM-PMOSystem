@@ -2,7 +2,7 @@
 
 staffinc BM PMO System
 
-Web app internal untuk Business Manager (BM) dan tim: pelaporan KPI berbasis progres.
+Web app internal untuk Business Manager (BM) dan tim PMO: pelaporan KPI berbasis progres.
 Spesifikasi lengkap ada di [SPEC.md](SPEC.md).
 
 ## Stack
