@@ -44,11 +44,13 @@ from (
 order by no;
 
 -- ---------------------------------------------------------------------
--- PERBAIKAN untuk cek 7–9 (jalankan terpisah, setelah akun login dibuat):
+-- PERBAIKAN untuk cek 7–9 (jalankan terpisah, setelah cek 5 & 6 OK).
+-- Menautkan baris BM ke akun login; membuat barisnya jika belum ada.
 --
--- update public.users u
---    set email = 'irva@staffinc.co', role = 'admin', active = true,
---        auth_user_id = (select a.id from auth.users a
---                         where lower(a.email) = 'irva@staffinc.co')
---  where u.id = '11111111-0000-0000-0000-000000000001';
+-- insert into public.users (id, name, email, role, active, auth_user_id)
+-- select '11111111-0000-0000-0000-000000000001', 'Business Manager (BM)', 'irva@staffinc.co', 'admin', true, a.id
+-- from auth.users a
+-- where lower(a.email) = 'irva@staffinc.co'
+-- on conflict (id) do update
+-- set email = excluded.email, role = 'admin', active = true, auth_user_id = excluded.auth_user_id;
 -- ---------------------------------------------------------------------
