@@ -54,7 +54,7 @@ export default function LoginPage() {
     <main className="container narrow">
       <form className="card form" onSubmit={loginWithPassword}>
         <h1>KPI Tracker</h1>
-        <p className="muted small">Masuk dengan akun yang sudah diundang Admin (BM).</p>
+        <p className="muted small">Masuk dengan akun yang sudah diundang Business Manager (BM).</p>
 
         {!supabaseConfigured && (
           <p className="error">SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi di environment variables.</p>

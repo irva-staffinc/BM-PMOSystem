@@ -6,7 +6,7 @@ import type { Session } from "@supabase/supabase-js";
 import ClientList from "@/components/ClientList";
 import Dashboard from "@/components/Dashboard";
 import ProgressForm from "@/components/ProgressForm";
-import { getSupabase, loadAppData, supabaseConfigured, type AppData } from "@/lib/supabase";
+import { ROLE_LABEL, getSupabase, loadAppData, supabaseConfigured, type AppData } from "@/lib/supabase";
 
 type Tab = "dashboard" | "clients" | "add";
 
@@ -88,7 +88,7 @@ export default function HomePage() {
           <h1>KPI Tracker</h1>
           {state === "unregistered" ? (
             <p>
-              Akun <strong>{session?.user.email}</strong> belum terdaftar atau tidak aktif. Minta Admin (BM)
+              Akun <strong>{session?.user.email}</strong> belum terdaftar atau tidak aktif. Minta Business Manager (BM)
               menambahkan email Anda.
             </p>
           ) : (
@@ -106,7 +106,7 @@ export default function HomePage() {
         <div>
           <h1>KPI Tracker</h1>
           <p className="muted small">
-            {data.me.name} · {data.me.role === "admin" ? "Admin (BM)" : "Member"}
+            {data.me.name} · {ROLE_LABEL[data.me.role]}
           </p>
         </div>
         <button className="secondary" onClick={logout}>

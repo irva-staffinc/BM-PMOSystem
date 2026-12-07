@@ -78,10 +78,10 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
 
       <div className="toolbar">
         <div>
-          <h2>{isAdmin ? "Dashboard agregat" : "Dashboard saya"}</h2>
+          <h2>{isAdmin ? "Dashboard BM" : "Dashboard PMO"}</h2>
           <p className="muted">
             {isAdmin
-              ? `Semua klien · ${pendingCount} entri menunggu verifikasi`
+              ? `Semua klien dan PMO · ${pendingCount} entri menunggu verifikasi`
               : `Klien yang di-assign ke Anda (${data.clients.length})`}
           </p>
         </div>
@@ -167,7 +167,7 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
                 <th>Jenis</th>
                 <th>Nilai</th>
                 <th>Status</th>
-                {isAdmin && <th>Diinput oleh</th>}
+                {isAdmin && <th>Diinput oleh (PMO)</th>}
                 <th>Aksi</th>
               </tr>
             </thead>

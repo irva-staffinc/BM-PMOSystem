@@ -27,7 +27,13 @@ export function getSupabase(): SupabaseClient {
 // Tipe data — sama dengan tabel di supabase/schema_v1.sql
 // ---------------------------------------------------------------------
 
+/** Role di database: "admin" = Business Manager (BM), "member" = PMO. */
 export type Role = "admin" | "member";
+
+export const ROLE_LABEL: Record<Role, string> = {
+  admin: "Business Manager (BM)",
+  member: "PMO",
+};
 
 export interface AppUser {
   id: string;
@@ -86,7 +92,7 @@ export interface ProgressEntry {
 
 export interface AppData {
   me: AppUser;
-  /** Admin: semua user. Member: hanya dirinya sendiri (RLS). */
+  /** BM: semua user. PMO: hanya dirinya sendiri (RLS). */
   users: AppUser[];
   clients: Client[];
   assignments: ClientAssignment[];

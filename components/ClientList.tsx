@@ -47,7 +47,7 @@ export default function ClientList({ data }: { data: AppData }) {
               <th>Project ongoing</th>
               <th>CSAT</th>
               <th>Pulse check</th>
-              {isAdmin && <th>PIC</th>}
+              {isAdmin && <th>PMO (PIC)</th>}
             </tr>
           </thead>
           <tbody>

@@ -87,7 +87,7 @@ export default function ProgressForm({ data, onSaved }: { data: AppData; onSaved
       setError(error.message);
       return;
     }
-    setMessage(status === "draft" ? "Draft tersimpan." : "Progres tersimpan dan menunggu verifikasi admin.");
+    setMessage(status === "draft" ? "Draft tersimpan." : "Progres tersimpan dan menunggu verifikasi BM.");
     setValueNumeric("");
     setNotes("");
     setEvidenceUrl("");
@@ -99,7 +99,7 @@ export default function ProgressForm({ data, onSaved }: { data: AppData; onSaved
     return (
       <div className="card">
         <h2>Tambah Progres</h2>
-        <p className="muted">Belum ada klien aktif yang di-assign ke Anda. Hubungi Admin (BM).</p>
+        <p className="muted">Belum ada klien aktif yang di-assign ke Anda. Hubungi Business Manager (BM).</p>
       </div>
     );
   }

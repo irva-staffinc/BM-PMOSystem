@@ -30,6 +30,7 @@ create schema if not exists private;
 -- ---------------------------------------------------------------------
 
 -- 1.1 users — profil aplikasi. Login tetap lewat Supabase Auth (auth.users).
+--     role: admin = Business Manager (BM), member = PMO.
 --     auth_user_id terisi otomatis saat user dengan email yang sama
 --     mengonfirmasi akun (lihat trigger di bagian 3).
 create table if not exists public.users (
@@ -52,7 +53,7 @@ create table if not exists public.clients (
   created_at  timestamptz not null default now()
 );
 
--- 1.3 client_assignments — member mana memegang klien mana.
+-- 1.3 client_assignments — PMO mana memegang klien mana.
 --     end_date NULL = masih aktif.
 create table if not exists public.client_assignments (
   id          uuid primary key default gen_random_uuid(),
@@ -193,7 +194,7 @@ to authenticated;
 -- 3.1 Penjaga progress_entries:
 --   - event_date tidak boleh di masa depan (WIB)
 --   - created_by & created_at diisi server dan tidak bisa diubah
---   - hanya admin yang bisa set status verified/rejected;
+--   - hanya BM (role admin) yang bisa set status verified/rejected;
 --     verified_by & verified_at diisi otomatis
 --   Request dari aplikasi (role JWT 'authenticated') selalu dikenai aturan ini.
 --   SQL Editor / service_role dikecualikan untuk created_by/verified_* (seed & migrasi).
@@ -227,7 +228,7 @@ begin
   if v_from_app then
     if new.status in ('verified', 'rejected') then
       if not v_is_admin then
-        raise exception 'Hanya admin yang bisa memverifikasi atau menolak entri';
+        raise exception 'Hanya Business Manager (BM) yang bisa memverifikasi atau menolak entri';
       end if;
       if tg_op = 'INSERT' or old.status is distinct from new.status then
         new.verified_by := v_uid;
@@ -302,8 +303,8 @@ for each row execute function private.link_existing_auth_user();
 
 -- ---------------------------------------------------------------------
 -- 4. ROW LEVEL SECURITY
---    Admin  : akses penuh semua tabel.
---    Member : hanya klien dengan assignment aktif; tidak bisa lihat member lain.
+--    BM  (role admin)  : akses penuh semua tabel.
+--    PMO (role member) : hanya klien dengan assignment aktif; tidak bisa lihat PMO lain.
 --    anon   : tidak ada akses sama sekali.
 -- ---------------------------------------------------------------------
 revoke all on public.users, public.clients, public.client_assignments,
@@ -371,14 +372,14 @@ create policy progress_entries_admin_all on public.progress_entries
   using ((select private.is_admin()))
   with check ((select private.is_admin()));
 
--- Member melihat semua entri klien yang di-assign ke dia
+-- PMO melihat semua entri klien yang di-assign ke dia
 -- (perlu untuk menghitung KPI klien tsb di dashboard personal)
 drop policy if exists progress_entries_member_select on public.progress_entries;
 create policy progress_entries_member_select on public.progress_entries
   for select to authenticated
   using (private.is_assigned_to_client(client_id));
 
--- Member menambah entri (draft/submitted) hanya untuk klien yang di-assign
+-- PMO menambah entri (draft/submitted) hanya untuk klien yang di-assign
 drop policy if exists progress_entries_member_insert on public.progress_entries;
 create policy progress_entries_member_insert on public.progress_entries
   for insert to authenticated
@@ -388,7 +389,7 @@ create policy progress_entries_member_insert on public.progress_entries
     and status in ('draft', 'submitted')
   );
 
--- Member mengedit entri miliknya selama masih draft/submitted
+-- PMO mengedit entri miliknya selama masih draft/submitted
 drop policy if exists progress_entries_member_update on public.progress_entries;
 create policy progress_entries_member_update on public.progress_entries
   for update to authenticated
@@ -403,7 +404,7 @@ create policy progress_entries_member_update on public.progress_entries
     and private.is_assigned_to_client(client_id)
   );
 
--- Member hanya bisa menghapus DRAFT miliknya (entri submitted tidak dihapus — audit)
+-- PMO hanya bisa menghapus DRAFT miliknya (entri submitted tidak dihapus — audit)
 drop policy if exists progress_entries_member_delete on public.progress_entries;
 create policy progress_entries_member_delete on public.progress_entries
   for delete to authenticated
@@ -418,7 +419,7 @@ create policy progress_entries_member_delete on public.progress_entries
 --    di Authentication > Users, supaya akun tertaut otomatis.
 -- ---------------------------------------------------------------------
 
--- 5.1 Users: 1 admin + 2 member
+-- 5.1 Users: 1 BM (role admin) + 2 PMO (role member)
 insert into public.users (id, name, email, role, active) values
   ('11111111-0000-0000-0000-000000000001', 'Budi Santoso (BM)', 'admin@example.com',   'admin',  true),
   ('11111111-0000-0000-0000-000000000002', 'Sari Wijaya',       'member1@example.com', 'member', true),
