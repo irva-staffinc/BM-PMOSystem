@@ -421,7 +421,7 @@ create policy progress_entries_member_delete on public.progress_entries
 
 -- 5.1 Users: 1 BM (role admin) + 2 PMO (role member)
 insert into public.users (id, name, email, role, active) values
-  ('11111111-0000-0000-0000-000000000001', 'Budi Santoso (BM)', 'admin@example.com',   'admin',  true),
+  ('11111111-0000-0000-0000-000000000001', 'Business Manager (BM)', 'irva@staffinc.co', 'admin',  true),
   ('11111111-0000-0000-0000-000000000002', 'Sari Wijaya',       'member1@example.com', 'member', true),
   ('11111111-0000-0000-0000-000000000003', 'Andi Pratama',      'member2@example.com', 'member', true)
 on conflict do nothing;
