@@ -311,6 +311,20 @@ revoke all on public.users, public.clients, public.client_assignments,
               public.projects, public.progress_entries
   from anon;
 
+-- Izin tabel eksplisit untuk user login. Jangan andalkan izin bawaan Supabase:
+-- di sebagian project tabel baru tidak otomatis diberi izin
+-- (error "permission denied for table ..."). Baris mana yang boleh
+-- dilihat/diubah tetap dibatasi oleh policy RLS di bawah.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete
+  on public.users, public.clients, public.client_assignments,
+     public.projects, public.progress_entries
+  to authenticated;
+grant all
+  on public.users, public.clients, public.client_assignments,
+     public.projects, public.progress_entries
+  to service_role;
+
 alter table public.users              enable row level security;
 alter table public.clients            enable row level security;
 alter table public.client_assignments enable row level security;
