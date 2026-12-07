@@ -4,6 +4,20 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabase, supabaseConfigured } from "@/lib/supabase";
 
+/** Terjemahkan error Supabase Auth ke pesan yang jelas, tanpa menyembunyikan penyebab aslinya. */
+function loginErrorMessage(raw: string): string {
+  const m = raw.toLowerCase();
+  if (m.includes("invalid login credentials"))
+    return "Login gagal: email atau password salah, atau akun login untuk email ini belum dibuat di Supabase (Authentication > Users).";
+  if (m.includes("email not confirmed"))
+    return "Login gagal: email belum dikonfirmasi. Di Supabase > Authentication > Users, buat ulang akun dengan opsi Auto Confirm User.";
+  if (m.includes("invalid api key") || m.includes("no api key"))
+    return "Login gagal: SUPABASE_ANON_KEY di Vercel salah atau bukan milik project Supabase ini. Perbaiki lalu redeploy.";
+  if (m.includes("failed to fetch") || m.includes("network"))
+    return "Login gagal: tidak bisa menghubungi Supabase. Cek SUPABASE_URL di Vercel, lalu redeploy.";
+  return `Login gagal: ${raw}`;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -28,7 +42,7 @@ export default function LoginPage() {
     setMessage(null);
     const { error } = await getSupabase().auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
-    if (error) setError("Login gagal: email atau password salah.");
+    if (error) setError(loginErrorMessage(error.message));
     else router.replace("/");
   }
 

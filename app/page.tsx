@@ -88,7 +88,8 @@ export default function HomePage() {
           <h1>KPI Tracker</h1>
           {state === "unregistered" ? (
             <p>
-              Akun <strong>{session?.user.email}</strong> belum terdaftar atau tidak aktif. Minta Business Manager (BM)
+              Login berhasil sebagai <strong>{session?.user.email}</strong>, tapi akun ini belum tertaut ke data di
+              tabel <code>users</code> (email belum ada, berbeda, atau tidak aktif). Minta Business Manager (BM)
               menambahkan email Anda.
             </p>
           ) : (
