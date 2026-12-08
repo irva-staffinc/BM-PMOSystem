@@ -118,7 +118,7 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
               <span className={`status-text st-${k.status}`}>{STATUS_LABEL[k.status]}</span>
             </div>
             <h3>{k.def.name}</h3>
-            <div className={`kpi-value${k.value === null ? " is-text" : ""}`}>{k.display}</div>
+            <div className={`kpi-value${/%$/.test(k.display) ? "" : " is-text"}`}>{k.display}</div>
             <p className="kpi-target">
               Target {k.def.target} · {k.period.label}
             </p>
