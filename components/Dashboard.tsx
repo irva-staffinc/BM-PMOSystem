@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { getSupabase, isManager, type AppData, type ProgressEntry } from "@/lib/supabase";
 import {
   STATUS_LABEL,
@@ -15,8 +15,36 @@ import {
   monthOf,
   pulseFlags,
   rollup,
+  monthPeriod,
   todayWIB,
+  type KpiResult,
+  type Status,
 } from "@/lib/kpi";
+import { capitalMultiplier, fulfillmentRates } from "@/lib/v2";
+import { BarList, Meter, PillColumns, Sparkline, StatusBar, type BarRow } from "./charts";
+
+/** Target numerik untuk meter (persen). KPI-06 targetnya ≥ 90%, sisanya 100%. */
+const METER_TARGET: Record<number, number> = { 6: 90 };
+const TREND_MONTHS = 6;
+
+type ClientView = "csat" | "invoice" | "fulfillment";
+const CLIENT_VIEW_LABEL: Record<ClientView, string> = {
+  csat: "CSAT (KPI-01)",
+  invoice: "Invoice on time (KPI-05)",
+  fulfillment: "Fulfillment (KPI-06)",
+};
+
+function countStatus(kpis: KpiResult[]): Record<Status, number> {
+  const c = { on_track: 0, at_risk: 0, off_track: 0, na: 0 } as Record<Status, number>;
+  for (const k of kpis) c[k.status]++;
+  return c;
+}
+
+function shortMonth(m: string) {
+  return formatMonth(m).replace(/^(\S{3})\S*\s\d{2}(\d{2})$/, "$1 '$2");
+}
+
+const pctText = (v: number | null) => (v === null ? "—" : `${Math.round(v)}%`);
 
 const ENTRY_STATUS_LABEL: Record<ProgressEntry["status"], string> = {
   draft: "Draft",
@@ -31,6 +59,7 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
   const [month, setMonth] = useState(currentMonth);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [clientView, setClientView] = useState<ClientView>("csat");
 
   const isAdmin = isManager(data.me);
   const input = { month, today, clients: data.clients, projects: data.projects, entries: data.entries, v2: data.v2 };
@@ -39,6 +68,48 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
   const csat = csatByClient(input);
   const flags = pulseFlags(input);
   const countdown = mbrCountdown(today);
+
+  // Tren: hitung ulang KPI untuk beberapa bulan sebelum periode yang dilihat (data asli, bukan simulasi).
+  const trend = useMemo(() => {
+    const months = Array.from({ length: TREND_MONTHS }, (_, i) => addMonths(month, i - TREND_MONTHS + 1));
+    return months.map((m) => ({
+      month: m,
+      kpis: computeKpis({ month: m, today, clients: data.clients, projects: data.projects, entries: data.entries, v2: data.v2 }),
+    }));
+  }, [month, today, data]);
+
+  const activeClients = data.clients.filter((c) => c.status === "active");
+  const evalDate = monthPeriod(month, today).evalDate;
+  const clientRows: Record<ClientView, BarRow[]> = {
+    csat: csat.map((r) => ({
+      id: r.client.id,
+      name: r.client.name,
+      value: r.average,
+      display: r.average === null ? "—" : r.average.toFixed(1).replace(".", ","),
+      status: r.average === null ? "na" : r.status,
+      note: `${r.responses} respons`,
+    })),
+    invoice: capitalMultiplier(data.v2, activeClients, month, today)
+      .filter((r) => r.invoices > 0)
+      .map((r) => ({
+        id: r.client.id,
+        name: r.client.name,
+        value: r.value,
+        display: pctText(r.value),
+        status: r.value === null ? "na" : r.value >= 100 ? "on_track" : r.value >= 90 ? "at_risk" : "off_track",
+        note: `${r.onTime} on time, ${r.late} terlambat, ${r.pending} berjalan`,
+      })),
+    fulfillment: fulfillmentRates(data.v2, activeClients, month, evalDate)
+      .filter((r) => r.requested > 0)
+      .map((r) => ({
+        id: r.client.id,
+        name: r.client.name,
+        value: r.value,
+        display: pctText(r.value),
+        status: r.value === null ? "na" : r.value >= 90 ? "on_track" : r.value >= 80 ? "at_risk" : "off_track",
+        note: `${r.filled}/${r.requested} posisi terisi`,
+      })),
+  };
 
   const clientName = new Map(data.clients.map((c) => [c.id, c.name]));
   const projectName = new Map(data.projects.map((p) => [p.id, p.name]));
@@ -99,15 +170,73 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
       )}
 
       <div className={`overall status-${overall}`}>
-        <span>Status keseluruhan · {formatMonth(month)}</span>
-        <strong>{STATUS_LABEL[overall]}</strong>
-        <span className="overall-counts">
-          {(["on_track", "at_risk", "off_track", "na"] as const).map((st) => (
-            <span key={st} className={`status-text st-${st}`}>
-              {kpis.filter((k) => k.status === st).length} {STATUS_LABEL[st]}
-            </span>
-          ))}
-        </span>
+        <div className="overall-main">
+          <span>Status keseluruhan · {formatMonth(month)}</span>
+          <strong>{STATUS_LABEL[overall]}</strong>
+        </div>
+        <StatusBar counts={countStatus(kpis)} labels={STATUS_LABEL} />
+      </div>
+
+      <div className="chart-row">
+        <section className="card chart-card">
+          <div className="chart-head">
+            <div>
+              <h3>KPI On Track per bulan</h3>
+              <p className="muted small">
+                Dari KPI yang berlaku · {TREND_MONTHS} bulan sampai {formatMonth(month)}
+              </p>
+            </div>
+          </div>
+          <PillColumns
+            labels={STATUS_LABEL}
+            columns={trend.map((t) => ({ label: shortMonth(t.month), counts: countStatus(t.kpis), current: t.month === month }))}
+          />
+        </section>
+
+        <section className="card chart-card">
+          <div className="chart-head">
+            <div>
+              <h3>Per klien</h3>
+              <p className="muted small">
+                {clientView === "csat" ? kpis[0].period.label : formatMonth(month)} · diurutkan dari tertinggi
+              </p>
+            </div>
+            <div className="seg-switch" role="tablist" aria-label="Metrik per klien">
+              {(Object.keys(CLIENT_VIEW_LABEL) as ClientView[]).map((v) => (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={clientView === v}
+                  className={clientView === v ? "active" : ""}
+                  onClick={() => setClientView(v)}
+                >
+                  {CLIENT_VIEW_LABEL[v].replace(/ \(.*\)$/, "")}
+                </button>
+              ))}
+            </div>
+          </div>
+          {clientView === "csat" && (
+            <BarList rows={clientRows.csat} max={10} target={8} targetLabel="Target CSAT ≥ 8,0 (skala 10)" empty="Belum ada klien aktif." />
+          )}
+          {clientView === "invoice" && (
+            <BarList
+              rows={clientRows.invoice}
+              max={100}
+              target={100}
+              targetLabel="Target 100% invoice on time"
+              empty="Belum ada invoice di bulan ini."
+            />
+          )}
+          {clientView === "fulfillment" && (
+            <BarList
+              rows={clientRows.fulfillment}
+              max={100}
+              target={90}
+              targetLabel="Target fulfillment ≥ 90%"
+              empty="Belum ada posisi dengan needed-by di bulan ini."
+            />
+          )}
+        </section>
       </div>
 
       <div className="grid">
@@ -118,7 +247,25 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
               <span className={`status-text st-${k.status}`}>{STATUS_LABEL[k.status]}</span>
             </div>
             <h3>{k.def.name}</h3>
-            <div className={`kpi-value${k.value === null ? " is-text" : ""}`}>{k.display}</div>
+            <div className="kpi-figure">
+              <div className={`kpi-value${/%$/.test(k.display) ? "" : " is-text"}`}>{k.display}</div>
+              <Sparkline
+                name={k.def.code}
+                points={trend.map((t) => {
+                  const r = t.kpis.find((x) => x.def.id === k.def.id);
+                  const pct = r && /%$/.test(r.display) ? r.value : null;
+                  return { label: shortMonth(t.month), value: pct, display: r ? r.display : "—" };
+                })}
+              />
+            </div>
+            {k.value !== null && /%$/.test(k.display) && (
+              <Meter
+                value={k.value}
+                target={METER_TARGET[k.def.id] ?? 100}
+                status={k.status}
+                label={`${k.def.code} ${k.display} dari target ${k.def.target}`}
+              />
+            )}
             <p className="kpi-target">
               Target {k.def.target} · {k.period.label}
             </p>
