@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getSupabase, type AppData, type ProgressEntry } from "@/lib/supabase";
+import { getSupabase, isManager, type AppData, type ProgressEntry } from "@/lib/supabase";
 import {
   STATUS_LABEL,
   addMonths,
@@ -32,8 +32,8 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const isAdmin = data.me.role === "admin";
-  const input = { month, today, clients: data.clients, projects: data.projects, entries: data.entries };
+  const isAdmin = isManager(data.me);
+  const input = { month, today, clients: data.clients, projects: data.projects, entries: data.entries, v2: data.v2 };
   const kpis = computeKpis(input);
   const overall = rollup(kpis.map((k) => k.status));
   const csat = csatByClient(input);
@@ -78,7 +78,7 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
 
       <div className="toolbar">
         <div>
-          <h2>{isAdmin ? "Dashboard BM" : "Dashboard PMO"}</h2>
+          <h2>{isAdmin ? "Dashboard BM / Admin" : "Dashboard PMO"}</h2>
           <p className="muted">
             {isAdmin
               ? `Semua klien dan PMO · ${pendingCount} entri menunggu verifikasi`

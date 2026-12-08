@@ -12,11 +12,25 @@ Spesifikasi lengkap ada di [SPEC.md](SPEC.md).
 
 ## Setup
 
-1. Jalankan `supabase/schema_v1.sql` di Supabase SQL Editor (aman dijalankan ulang).
+1. Jalankan `supabase/schema_v1.sql`, lalu `supabase/schema_v2.sql` di Supabase SQL Editor (keduanya aman dijalankan ulang).
 2. Isi environment variables (Vercel: Settings > Environment Variables; lokal: `.env.local`, lihat `.env.example`):
    - `SUPABASE_URL`
    - `SUPABASE_ANON_KEY`
 3. Undang user di Supabase > Authentication > Users dengan email yang sama seperti di tabel `users`.
+
+## Halaman
+
+| URL | Isi |
+|---|---|
+| `/` | Dashboard 9 KPI, daftar klien, tambah progres |
+| `/control-tower` | Weekly Control Tower + Presentation mode (Senin) |
+| `/invoice-tracker` | Invoice Tracker & Capital Multiplier (update Jumat) |
+| `/fulfillment` | Board Fulfillment AMS & Fulfillment Rate (update Jumat) |
+| `/pmo-kpi` | CSAT & Pulse, PKS, Kontrak Worker, POD & PCA |
+| `/mbr` | Monthly Business Report + generator draft |
+| `/first-closing` | First Closing bulanan |
+
+Data asli (nama worker, nominal invoice, file) disimpan di Supabase, bukan di GitHub.
 
 ## Development
 

@@ -30,7 +30,7 @@ create schema if not exists private;
 -- ---------------------------------------------------------------------
 
 -- 1.1 users — profil aplikasi. Login tetap lewat Supabase Auth (auth.users).
---     role: admin = Business Manager (BM), member = PMO.
+--     role: admin = Admin, bm = Business Manager (BM), member = PMO. Admin & BM setara.
 --     auth_user_id terisi otomatis saat user dengan email yang sama
 --     mengonfirmasi akun (lihat trigger di bagian 3).
 create table if not exists public.users (
@@ -38,7 +38,7 @@ create table if not exists public.users (
   auth_user_id  uuid unique references auth.users (id) on delete set null,
   name          text not null check (length(trim(name)) > 0),
   email         text not null check (position('@' in email) > 1),
-  role          text not null default 'member' check (role in ('admin', 'member')),
+  role          text not null default 'member' check (role in ('admin', 'bm', 'member')),
   active        boolean not null default true,
   created_at    timestamptz not null default now()
 );
@@ -157,7 +157,7 @@ as $$
     from public.users u
     where u.auth_user_id = auth.uid()
       and u.active
-      and u.role = 'admin'
+      and u.role in ('admin', 'bm')
   )
 $$;
 
