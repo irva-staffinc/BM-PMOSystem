@@ -21,7 +21,7 @@ import {
   type Status,
 } from "@/lib/kpi";
 import { capitalMultiplier, fulfillmentRates } from "@/lib/v2";
-import { BarList, Meter, Sparkline, StatusBar, StatusColumns, STATUS_ORDER, type BarRow } from "./charts";
+import { BarList, Meter, PillColumns, Sparkline, StatusBar, type BarRow } from "./charts";
 
 /** Target numerik untuk meter (persen). KPI-06 targetnya ≥ 90%, sisanya 100%. */
 const METER_TARGET: Record<number, number> = { 6: 90 };
@@ -181,23 +181,16 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
         <section className="card chart-card">
           <div className="chart-head">
             <div>
-              <h3>Tren status KPI</h3>
+              <h3>KPI On Track per bulan</h3>
               <p className="muted small">
-                Jumlah KPI per status, {TREND_MONTHS} bulan sampai {formatMonth(month)}
+                Dari KPI yang berlaku · {TREND_MONTHS} bulan sampai {formatMonth(month)}
               </p>
             </div>
           </div>
-          <StatusColumns
+          <PillColumns
             labels={STATUS_LABEL}
             columns={trend.map((t) => ({ label: shortMonth(t.month), counts: countStatus(t.kpis), current: t.month === month }))}
           />
-          <ul className="legend">
-            {STATUS_ORDER.map((st) => (
-              <li key={st}>
-                <span className={`key key-${st}`} /> {STATUS_LABEL[st]}
-              </li>
-            ))}
-          </ul>
         </section>
 
         <section className="card chart-card">

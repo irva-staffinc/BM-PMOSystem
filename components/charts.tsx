@@ -201,22 +201,30 @@ export function StatusBar({
   );
 }
 
-/* ---------- Stacked columns: status KPI per bulan ---------- */
+/* ---------- Pill columns: % KPI On Track per bulan (gaya infografik) ---------- */
 
-export interface StatusColumn {
+export interface TrendColumn {
   label: string;
   counts: Record<Status, number>;
   current?: boolean;
 }
 
-export function StatusColumns({ columns, labels }: { columns: StatusColumn[]; labels: Record<Status, string> }) {
-  const { tip, show, hide } = useTip();
-  const max = Math.max(1, ...columns.map((c) => STATUS_ORDER.reduce((a, s) => a + c.counts[s], 0)));
-  const ticks = [0, Math.ceil(max / 2), max];
+/** Gradasi indigo dari bulan terlama ke terbaru; semua lolos kontras teks putih ≥ 3:1. */
+const PILL_RAMP = ["#7a86ec", "#6f7deb", "#6575ea", "#5c6dea", "#5266eb", "#4354d8"];
 
-  function tipFor(c: StatusColumn) {
+export function onTrackPct(c: Record<Status, number>): number | null {
+  const applicable = c.on_track + c.at_risk + c.off_track;
+  return applicable ? (c.on_track / applicable) * 100 : null;
+}
+
+export function PillColumns({ columns, labels }: { columns: TrendColumn[]; labels: Record<Status, string> }) {
+  const { tip, show, hide } = useTip();
+  const n = columns.length;
+
+  function tipFor(c: TrendColumn, v: number | null) {
     return (
       <>
+        <strong>{v === null ? "Tidak ada KPI berlaku" : `${Math.round(v)}% On Track`}</strong>
         <span>{c.label}</span>
         {STATUS_ORDER.map((s) => (
           <span key={s} className="tip-row">
@@ -229,58 +237,37 @@ export function StatusColumns({ columns, labels }: { columns: StatusColumn[]; la
   }
 
   return (
-    <div className="viz cols">
-      <div className="cols-plot">
-        <div className="cols-axis" aria-hidden>
-          {ticks
-            .slice()
-            .reverse()
-            .map((t) => (
-              <span key={t} style={{ bottom: `${(t / max) * 100}%` }}>
-                {t}
-              </span>
-            ))}
-        </div>
-        <div className="cols-area">
-          {ticks.map((t) => (
-            <span key={t} className="cols-grid" style={{ bottom: `${(t / max) * 100}%` }} />
-          ))}
-          {columns.map((c) => {
-            const summary = STATUS_ORDER.map((s) => `${c.counts[s]} ${labels[s]}`).join(", ");
-            return (
-              <div
-                key={c.label}
-                className={`col${c.current ? " is-current" : ""}`}
-                tabIndex={0}
-                aria-label={`${c.label}: ${summary}`}
-                onPointerMove={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  show({ ...at(e.currentTarget, r.left + r.width / 2, r.top + 8), content: tipFor(c) });
-                }}
-                onFocus={(e) => {
-                  const r = e.currentTarget.getBoundingClientRect();
-                  show({ ...at(e.currentTarget, r.left + r.width / 2, r.top + 8), content: tipFor(c) });
-                }}
-                onPointerLeave={hide}
-                onBlur={hide}
-              >
-                <div className="col-stack">
-                  {STATUS_ORDER.filter((s) => c.counts[s] > 0).map((s) => (
-                    <span key={s} className={`seg seg-${s}`} style={{ height: `${(c.counts[s] / max) * 100}%` }} />
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      <div className="cols-labels" aria-hidden style={{ gridTemplateColumns: `22px repeat(${columns.length}, 1fr)` }}>
-        <span />
-        {columns.map((c) => (
-          <span key={c.label} className={c.current ? "is-current" : ""}>
-            {c.label}
-          </span>
-        ))}
+    <div className="viz pills">
+      <div className="pills-plot">
+        {columns.map((c, i) => {
+          const v = onTrackPct(c.counts);
+          const h = v === null ? 0 : Math.max(v, 4);
+          const color = PILL_RAMP[Math.max(0, PILL_RAMP.length - n + i)] ?? PILL_RAMP[0];
+          const summary = STATUS_ORDER.map((s) => `${c.counts[s]} ${labels[s]}`).join(", ");
+          const showTip = (el: HTMLElement) => {
+            const badge = el.querySelector(".pill-badge") as HTMLElement;
+            const r = badge.getBoundingClientRect();
+            show({ ...at(el, r.left + r.width / 2, r.top - 6), content: tipFor(c, v) });
+          };
+          return (
+            <div
+              key={c.label}
+              className={`pill-col${c.current ? " is-current" : ""}${v === null ? " is-empty" : ""}${h < 45 ? " label-out" : ""}`}
+              style={{ ["--c" as string]: color, ["--h" as string]: `${h}%` }}
+              tabIndex={0}
+              aria-label={`${c.label}: ${v === null ? "tidak ada KPI berlaku" : `${Math.round(v)}% On Track`} (${summary})`}
+              onPointerEnter={(e) => showTip(e.currentTarget)}
+              onFocus={(e) => showTip(e.currentTarget)}
+              onPointerLeave={hide}
+              onBlur={hide}
+            >
+              <span className="pill-track" />
+              <span className="pill-fill" />
+              <span className="pill-month">{c.label}</span>
+              <span className="pill-badge">{v === null ? "—" : `${Math.round(v)}%`}</span>
+            </div>
+          );
+        })}
       </div>
       {tip}
     </div>

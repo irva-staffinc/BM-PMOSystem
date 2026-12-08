@@ -606,20 +606,51 @@ body:has(.login-card) { background: var(--night); }
 .seg-switch button:hover { color: var(--ink); background: rgba(255, 255, 255, 0.6); }
 .seg-switch button.active { color: var(--ink); background: var(--surface); box-shadow: 0 1px 2px rgba(40, 37, 59, 0.08); }
 
-/* Stacked columns */
-.cols-plot { display: grid; grid-template-columns: 22px 1fr; height: 168px; }
-.cols-axis { position: relative; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.cols-axis span { position: absolute; right: 6px; transform: translateY(50%); }
-.cols-area { position: relative; display: flex; align-items: stretch; gap: 4px; border-bottom: 1px solid var(--line-strong); }
-.cols-grid { position: absolute; left: 0; right: 0; height: 1px; background: var(--viz-grid); }
-.col { position: relative; flex: 1; display: flex; justify-content: center; align-items: flex-end; border-radius: var(--radius-xs); outline: none; }
-.col:hover, .col:focus-visible { background: var(--lavender); }
-.col-stack { width: min(24px, 60%); height: 100%; display: flex; flex-direction: column-reverse; gap: 2px; }
-.col-stack .seg { display: block; flex: none; border-radius: 0; }
-.col-stack .seg:last-child { border-radius: 4px 4px 0 0; }
-.cols-labels { display: grid; column-gap: 4px; margin-top: 6px; font-size: 11.5px; color: var(--muted); text-align: center; }
-.cols-labels > span:first-child { margin-right: -4px; }
-.cols-labels .is-current { color: var(--ink); font-weight: 600; }
+/* Pill columns (infografik) */
+.pills-plot {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px;
+  height: 244px; padding: 38px 4px 0; border-bottom: 2px solid var(--ink-2);
+}
+.pill-col { position: relative; display: flex; justify-content: center; outline: none; cursor: default; }
+.pill-track, .pill-fill {
+  position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: min(46px, 78%); border-radius: 999px 999px 0 0;
+}
+.pill-track { top: 0; background: color-mix(in srgb, var(--c) 9%, #fff); }
+.pill-fill {
+  height: var(--h);
+  background: linear-gradient(90deg, var(--c) 0 50%, color-mix(in srgb, var(--c) 88%, #000) 50% 100%);
+  animation: pill-grow 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  transform-origin: bottom;
+}
+.pill-col:nth-child(2) .pill-fill { animation-delay: 60ms; }
+.pill-col:nth-child(3) .pill-fill { animation-delay: 120ms; }
+.pill-col:nth-child(4) .pill-fill { animation-delay: 180ms; }
+.pill-col:nth-child(5) .pill-fill { animation-delay: 240ms; }
+.pill-col:nth-child(6) .pill-fill { animation-delay: 300ms; }
+@keyframes pill-grow { from { transform: translateX(-50%) scaleY(0); } to { transform: translateX(-50%) scaleY(1); } }
+.pill-month {
+  position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%) rotate(180deg); z-index: 1; pointer-events: none;
+  writing-mode: vertical-rl; white-space: nowrap;
+  color: #fff; font-size: 13px; font-weight: 650; letter-spacing: 0.02em;
+}
+.pill-badge {
+  position: absolute; left: 50%; bottom: max(var(--h), 30px); transform: translate(-50%, 50%); z-index: 1;
+  display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
+  background: #fff; color: var(--ink); font-size: 12.5px; font-weight: 650;
+  border: 3px solid var(--c);
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--c) 22%, transparent), 0 4px 10px rgba(40, 37, 59, 0.12);
+  transition: box-shadow var(--ease), transform var(--ease);
+}
+.pill-col:hover .pill-badge, .pill-col:focus-visible .pill-badge {
+  box-shadow: 0 0 0 11px color-mix(in srgb, var(--c) 28%, transparent), 0 4px 12px rgba(40, 37, 59, 0.16);
+}
+.pill-col.is-current .pill-badge { width: 52px; height: 52px; font-size: 13.5px; }
+.pill-col:not(.is-current) .pill-month { font-weight: 550; }
+/* Batang pendek: label bulan pindah ke atas badge, di area track */
+.pill-col.label-out .pill-month { bottom: calc(max(var(--h), 30px) + 38px); color: var(--ink-2); }
+.pill-col.is-empty .pill-badge { color: var(--muted); border-color: var(--viz-na); box-shadow: 0 0 0 7px rgba(201, 200, 214, 0.3); }
+@media (prefers-reduced-motion: reduce) { .pill-fill { animation: none; } }
 
 /* Bar list per klien */
 .barlist ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
