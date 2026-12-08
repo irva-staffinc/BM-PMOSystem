@@ -1,5 +1,6 @@
 "use client";
 
+import { IconClock, IconFlag, IconInfo } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ClientFilter, FileLink, Pill, RecordForm, useEditor, type Field, type Values } from "@/components/ui";
@@ -233,14 +234,14 @@ function SurveySection({
   const reminders = rows.filter((s) => surveyNeedsReminder(s, today));
   return (
     <>
-      <div className="banner banner-neutral">💡 {CSAT_TIP}</div>
+      <div className="banner banner-neutral"><IconInfo /> {CSAT_TIP}</div>
       <p className="muted small">
         <strong>CSAT</strong> = Decision Maker, per kuartal (target skor ≥ 8). <strong>Pulse Check</strong> = User, setiap bulan.
         Jika 7 hari setelah link dikirim belum diisi → &quot;Perlu Reminder ke Klien&quot;.
       </p>
       {reminders.length > 0 && (
         <div className="banner banner-danger">
-          🚩 Perlu Reminder ke Klien: {reminders.map((s) => `${clientName.get(s.client_id)} (${s.survey_type === "csat" ? "CSAT" : "Pulse"} ${s.period})`).join(", ")}
+          <IconFlag /> Perlu Reminder ke Klien: {reminders.map((s) => `${clientName.get(s.client_id)} (${s.survey_type === "csat" ? "CSAT" : "Pulse"} ${s.period})`).join(", ")}
         </div>
       )}
       {form}
@@ -364,7 +365,7 @@ function PksSection({
     <>
       {h90.length > 0 && (
         <div className="banner banner-warning">
-          ⏰ Reminder H-90: {h90.map((f) => `${clientName.get(f.record.client_id)} — ${f.text}`).join(" · ")}
+          <IconClock /> Reminder H-90: {h90.map((f) => `${clientName.get(f.record.client_id)} — ${f.text}`).join(" · ")}
         </div>
       )}
       {form}
@@ -487,7 +488,7 @@ function ContractSection({
     <>
       {noContract.length > 0 && (
         <div className="banner banner-danger big-flag">
-          🚩 WORKER BEKERJA TANPA KONTRAK ({noContract.length}): {noContract.map((w) => `${w.worker_name} (${clientName.get(w.client_id)})`).join(", ")}
+          <IconFlag size={20} /> WORKER BEKERJA TANPA KONTRAK ({noContract.length}): {noContract.map((w) => `${w.worker_name} (${clientName.get(w.client_id)})`).join(", ")}
         </div>
       )}
       {form}

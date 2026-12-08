@@ -1,5 +1,6 @@
 "use client";
 
+import { IconAlert } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ClientFilter, DropFileButton, FileLink, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
@@ -247,7 +248,7 @@ function InvoiceTracker({ data, reload }: { data: AppData; reload: () => Promise
                   <td>
                     {r.client.name}
                     {r.bastPending > 0 && (
-                      <div className="warn-text small">⚠ Pending BAST/GR dari klien mempengaruhi capital multiplier</div>
+                      <div className="warn-text small with-icon"><IconAlert size={14} /> Pending BAST/GR dari klien mempengaruhi capital multiplier</div>
                     )}
                   </td>
                   <td>{r.invoices}</td>
@@ -354,7 +355,7 @@ function InvoiceRow({ inv, data, today, onEdit }: { inv: Invoice; data: AppData;
       <td>
         <Pill tone={STATUS_TONE[e.status]}>{PAYMENT_STATUS_LABEL[e.status]}</Pill>
         {e.daysWaiting !== null && <div className="muted small">{e.daysWaiting} hari di status ini</div>}
-        {e.bastWarning && <div className="warn-box small">⚠ Pending klien, capital multiplier akan mundur</div>}
+        {e.bastWarning && <div className="warn-box small with-icon"><IconAlert size={14} /> Pending klien, capital multiplier akan mundur</div>}
       </td>
       <td className="nowrap">
         {formatRupiah(inv.amount)}

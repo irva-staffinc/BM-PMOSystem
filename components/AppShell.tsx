@@ -5,15 +5,33 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { ROLE_LABEL, getSupabase, loadAppData, supabaseConfigured, type AppData } from "@/lib/supabase";
+import { formatDate, todayWIB } from "@/lib/dates";
+import { weekCycle } from "@/lib/v2";
+import {
+  IconClipboard, IconFile, IconGauge, IconLogout, IconReceipt, IconTower, IconUsers, IconWallet,
+} from "@/components/icons";
 
-export const NAV: { href: string; label: string }[] = [
-  { href: "/", label: "Dashboard KPI" },
-  { href: "/control-tower", label: "Control Tower" },
-  { href: "/invoice-tracker", label: "Invoice Tracker" },
-  { href: "/fulfillment", label: "Fulfillment AMS" },
-  { href: "/pmo-kpi", label: "CSAT · PKS · Kontrak · POD/PCA" },
-  { href: "/mbr", label: "MBR" },
-  { href: "/first-closing", label: "First Closing" },
+type NavItem = { href: string; label: string; icon: ReactNode };
+
+/** Navigasi dikelompokkan mengikuti ritme kerja: mingguan (Jumat → Senin), KPI, bulanan. */
+export const NAV: { group: string; items: NavItem[] }[] = [
+  { group: "Ringkasan", items: [{ href: "/", label: "Dashboard KPI", icon: <IconGauge /> }] },
+  {
+    group: "Mingguan",
+    items: [
+      { href: "/control-tower", label: "Control Tower", icon: <IconTower /> },
+      { href: "/invoice-tracker", label: "Invoice Tracker", icon: <IconReceipt /> },
+      { href: "/fulfillment", label: "Fulfillment AMS", icon: <IconUsers /> },
+    ],
+  },
+  { group: "KPI PMO", items: [{ href: "/pmo-kpi", label: "Survey, PKS & Dokumen", icon: <IconClipboard /> }] },
+  {
+    group: "Bulanan",
+    items: [
+      { href: "/mbr", label: "MBR", icon: <IconFile /> },
+      { href: "/first-closing", label: "First Closing", icon: <IconWallet /> },
+    ],
+  },
 ];
 
 /**
@@ -92,8 +110,8 @@ export default function AppShell({
 
   if (state === "loading") {
     return (
-      <main className="container">
-        <p className="muted">Memuat…</p>
+      <main className="container loading-screen" aria-busy="true">
+        <p className="muted">Memuat data…</p>
       </main>
     );
   }
@@ -120,36 +138,65 @@ export default function AppShell({
 
   if (bare) return <>{children(data, reload)}</>;
 
+  const cycle = weekCycle(todayWIB());
+
   return (
-    <main className="container">
-      <header className="header">
-        <div>
-          <h1>KPI Tracker · PMO</h1>
-          <p className="muted small">
-            {data.me.name} · {ROLE_LABEL[data.me.role] ?? data.me.role}
-          </p>
+    <div className="shell">
+      <aside className="sidebar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">K</span>
+          <div>
+            <strong>KPI Tracker</strong>
+            <span>Business Manager &amp; PMO</span>
+          </div>
         </div>
-        <button className="secondary" onClick={logout}>
-          Keluar
-        </button>
-      </header>
 
-      <nav className="tabs nav">
-        {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className={pathname === n.href ? "active" : ""}>
-            {n.label}
-          </Link>
-        ))}
-      </nav>
-
-      {data.missingTables.length > 0 && (
-        <div className="banner banner-warning" style={{ marginBottom: 16 }}>
-          Tabel V2 belum ada di database ({data.missingTables.join(", ")}). Jalankan{" "}
-          <code>supabase/schema_v2.sql</code> di Supabase SQL Editor.
+        <div className="cycle" title="Siklus mingguan: PMO update Jumat, presentasi Senin">
+          <span>Update Jumat</span>
+          <strong>{formatDate(cycle.friday)}</strong>
+          <span>Meeting Senin</span>
+          <strong>{formatDate(cycle.meeting)}</strong>
         </div>
-      )}
 
-      {children(data, reload)}
-    </main>
+        <nav className="side-nav" aria-label="Navigasi utama">
+          {NAV.map((g) => (
+            <div key={g.group} className="side-group">
+              <span className="side-group-label">{g.group}</span>
+              {g.items.map((n) => (
+                <Link
+                  key={n.href}
+                  href={n.href}
+                  className={pathname === n.href ? "active" : ""}
+                  aria-current={pathname === n.href ? "page" : undefined}
+                >
+                  {n.icon}
+                  <span>{n.label}</span>
+                </Link>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className="side-user">
+          <div>
+            <strong>{data.me.name}</strong>
+            <span>{ROLE_LABEL[data.me.role] ?? data.me.role}</span>
+          </div>
+          <button className="ghost icon-btn" onClick={logout} aria-label="Keluar" title="Keluar">
+            <IconLogout />
+          </button>
+        </div>
+      </aside>
+
+      <main className="content">
+        {data.missingTables.length > 0 && (
+          <div className="banner banner-warning" style={{ marginBottom: 20 }}>
+            Tabel V2 belum ada di database ({data.missingTables.join(", ")}). Jalankan{" "}
+            <code>supabase/schema_v2.sql</code> di Supabase SQL Editor.
+          </div>
+        )}
+        {children(data, reload)}
+      </main>
+    </div>
   );
 }

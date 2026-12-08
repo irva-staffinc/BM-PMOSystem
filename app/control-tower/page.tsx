@@ -1,5 +1,6 @@
 "use client";
 
+import { IconAlert, IconArrowLeft, IconArrowRight, IconCheck, IconFlag, IconPlay, IconX } from "@/components/icons";
 import { useCallback, useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ClientFilter, Pill } from "@/components/ui";
@@ -129,7 +130,7 @@ function ControlTower({ data, reload }: { data: AppData; reload: () => Promise<v
           <div className="actions">
             <ClientFilter clients={clients} value={clientId} onChange={setClientId} />
             <button onClick={enterPresentation} disabled={cards.length === 0}>
-              ▶ Presentation mode
+              <IconPlay size={14} /> Presentation mode
             </button>
           </div>
         </div>
@@ -168,8 +169,11 @@ function ControlTower({ data, reload }: { data: AppData; reload: () => Promise<v
 function Checklist({ c }: { c: FridayChecklist }) {
   const item = (ok: boolean, label: string, extra?: string) => (
     <li className={ok ? "success" : "text-danger"}>
-      {ok ? "✓" : "✗"} {label}
-      {extra && <span className="muted small"> {extra}</span>}
+      {ok ? <IconCheck size={15} /> : <IconX size={15} />}
+      <span>
+        {label}
+        {extra && <span className="muted small"> {extra}</span>}
+      </span>
     </li>
   );
   return (
@@ -279,7 +283,7 @@ function ClientCard({ card, meeting, onSaved }: { card: CardModel; meeting: stri
               <ul className="plain">
                 {card.flags.map((f, i) => (
                   <li key={i} className={f.level === "red" ? "text-danger" : "warn-text"}>
-                    {f.level === "red" ? "🚩" : "⚠"} {f.text}
+                    {f.level === "red" ? <IconFlag size={15} /> : <IconAlert size={15} />} <span>{f.text}</span>
                   </li>
                 ))}
               </ul>
@@ -398,7 +402,7 @@ function Presentation({
             <ul className="plain flags-big">
               {card.flags.map((f, i) => (
                 <li key={i} className={f.level === "red" ? "text-danger" : "warn-text"}>
-                  {f.level === "red" ? "🚩" : "⚠"} {f.text}
+                  {f.level === "red" ? <IconFlag size={22} /> : <IconAlert size={22} />} <span>{f.text}</span>
                 </li>
               ))}
             </ul>
@@ -411,10 +415,10 @@ function Presentation({
       </div>
       <footer className="presentation-foot">
         <button className="secondary" onClick={prev} disabled={index === 0}>
-          ← Sebelumnya
+          <IconArrowLeft /> Sebelumnya
         </button>
         <button onClick={next} disabled={index === cards.length - 1}>
-          Next Klien →
+          Next Klien <IconArrowRight />
         </button>
         <button className="secondary" onClick={onExit}>
           Keluar (Esc)

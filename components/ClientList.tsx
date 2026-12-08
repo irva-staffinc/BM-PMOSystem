@@ -46,7 +46,7 @@ export default function ClientList({ data, onChanged }: { data: AppData; onChang
       .filter((n): n is string => Boolean(n));
 
   return (
-    <div className="stack">
+    <div className="stack plain-stack">
     {editing && (
       <RecordForm
         key={editing.id}
