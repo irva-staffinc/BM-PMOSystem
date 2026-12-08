@@ -66,8 +66,15 @@ export default function LoginPage() {
 
   return (
     <main className="container narrow">
-      <form className="card form" onSubmit={loginWithPassword}>
-        <h1>KPI Tracker</h1>
+      <form className="card form login-card" onSubmit={loginWithPassword}>
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">K</span>
+          <div>
+            <strong>KPI Tracker</strong>
+            <span>Business Manager &amp; PMO</span>
+          </div>
+        </div>
+        <h1>Masuk</h1>
         <p className="muted small">Masuk dengan akun yang sudah diundang Business Manager (BM).</p>
 
         {!supabaseConfigured && (

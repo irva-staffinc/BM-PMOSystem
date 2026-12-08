@@ -1,5 +1,6 @@
 "use client";
 
+import { IconAlert, IconArrowRight, IconFlag } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import { ClientFilter, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
@@ -128,13 +129,13 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
         <div className="stack-sm">
           {stale.length > 0 && (
             <div className="banner banner-danger">
-              🚩 {stale.length} kandidat tidak bergerak sejak Jumat lalu (≥ {STALE_DAYS} hari):{" "}
+              <IconFlag /> {stale.length} kandidat tidak bergerak sejak Jumat lalu (≥ {STALE_DAYS} hari):{" "}
               {stale.map((c) => `${c.candidate_name} (${clientName.get(c.client_id)})`).join(", ")}
             </div>
           )}
           {notInjected.length > 0 && (
             <div className="banner banner-warning">
-              ⚠ Join tapi belum di-inject ke AMS: {notInjected.map((c) => c.candidate_name).join(", ")}
+              <IconAlert /> Join tapi belum di-inject ke AMS: {notInjected.map((c) => c.candidate_name).join(", ")}
             </div>
           )}
         </div>
@@ -190,13 +191,13 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
                         {c.source === "ams" ? <Pill tone="blue">AMS</Pill> : <Pill tone="grey">{CHANNEL_LABEL[c.external_channel ?? "lainnya"] ?? "Eksternal"}</Pill>}{" "}
                         <span className="muted">{f.daysInStage} hari di stage ini</span>
                       </div>
-                      {f.stale && <div className="small text-danger">🚩 Tidak bergerak sejak Jumat lalu</div>}
-                      {f.notInjected && <div className="small warn-text">⚠ Belum di-inject ke AMS</div>}
+                      {f.stale && <div className="small text-danger with-icon"><IconFlag size={14} /> Tidak bergerak sejak Jumat lalu</div>}
+                      {f.notInjected && <div className="small warn-text with-icon"><IconAlert size={14} /> Belum di-inject ke AMS</div>}
                       {c.join_date && <div className="muted small">Join {formatDate(c.join_date)}</div>}
                       <div className="actions">
                         {next && next !== "injected" && (
                           <button className="small-btn" onClick={() => moveStage(c, next)}>
-                            → {STAGE_LABEL[next]}
+                            {STAGE_LABEL[next]} <IconArrowRight size={14} />
                           </button>
                         )}
                         {c.stage === "join" && (

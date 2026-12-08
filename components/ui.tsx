@@ -1,5 +1,6 @@
 "use client";
 
+import { IconClip } from "@/components/icons";
 import { useState, type ReactNode } from "react";
 import { getSupabase, openFile, uploadFile, type Client, type Project } from "@/lib/supabase";
 
@@ -22,7 +23,7 @@ export function FileLink({ path, label = "Buka" }: { path: string | null | undef
         title={path.split("/").pop()}
         onClick={() => openFile(path).catch((e) => setErr(e instanceof Error ? e.message : String(e)))}
       >
-        📎 {label}
+        <IconClip size={14} /> {label}
       </button>
       {err && <span className="error small"> {err}</span>}
     </>

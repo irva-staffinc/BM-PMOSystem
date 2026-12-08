@@ -68,16 +68,9 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
 
   return (
     <div className="stack">
-      {countdown && <div className={`banner banner-${countdown.tone}`}>{countdown.text}</div>}
-
-      {flags.length > 0 && (
-        <div className="banner banner-warning">
-          Pulse check {formatMonth(currentMonth)} belum submit: {flags.map((c) => c.name).join(", ")}
-        </div>
-      )}
-
-      <div className="toolbar">
+      <header className="page-head">
         <div>
+          <span className="eyebrow">Ringkasan</span>
           <h2>{isAdmin ? "Dashboard BM / Admin" : "Dashboard PMO"}</h2>
           <p className="muted">
             {isAdmin
@@ -95,26 +88,41 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
             ))}
           </select>
         </label>
-      </div>
+      </header>
 
-      <div className={`card overall status-${overall}`}>
-        <span>Status keseluruhan</span>
+      {countdown && <div className={`banner banner-${countdown.tone}`}>{countdown.text}</div>}
+
+      {flags.length > 0 && (
+        <div className="banner banner-warning">
+          Pulse check {formatMonth(currentMonth)} belum submit: {flags.map((c) => c.name).join(", ")}
+        </div>
+      )}
+
+      <div className={`overall status-${overall}`}>
+        <span>Status keseluruhan · {formatMonth(month)}</span>
         <strong>{STATUS_LABEL[overall]}</strong>
+        <span className="overall-counts">
+          {(["on_track", "at_risk", "off_track", "na"] as const).map((st) => (
+            <span key={st} className={`status-text st-${st}`}>
+              {kpis.filter((k) => k.status === st).length} {STATUS_LABEL[st]}
+            </span>
+          ))}
+        </span>
       </div>
 
       <div className="grid">
         {kpis.map((k) => (
           <div key={k.def.id} className={`card kpi status-${k.status}`}>
             <div className="kpi-head">
-              <span className="muted">
-                {k.def.code} · {k.period.label}
-              </span>
-              <span className={`pill pill-${k.status}`}>{STATUS_LABEL[k.status]}</span>
+              <span className="kpi-code">{k.def.code}</span>
+              <span className={`status-text st-${k.status}`}>{STATUS_LABEL[k.status]}</span>
             </div>
             <h3>{k.def.name}</h3>
-            <div className="kpi-value">{k.display}</div>
-            <p className="muted small">Target: {k.def.target}</p>
-            <p className="small">{k.detail}</p>
+            <div className={`kpi-value${k.value === null ? " is-text" : ""}`}>{k.display}</div>
+            <p className="kpi-target">
+              Target {k.def.target} · {k.period.label}
+            </p>
+            <p className="kpi-detail">{k.detail}</p>
           </div>
         ))}
       </div>

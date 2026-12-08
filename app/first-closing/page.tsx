@@ -1,5 +1,6 @@
 "use client";
 
+import { IconDown, IconUp, IconX } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Pill } from "@/components/ui";
@@ -21,7 +22,7 @@ function Delta({ cur, prev, pct = false }: { cur: number | null; prev: number | 
   const d = cur - prev;
   if (Math.abs(d) < 1e-9) return <span className="muted">tetap</span>;
   const text = pct ? `${d > 0 ? "+" : ""}${d.toFixed(1).replace(".", ",")} pp` : `${d > 0 ? "+" : "−"}${formatRupiah(Math.abs(d))}`;
-  return <span className={d > 0 ? "success" : "text-danger"}>{d > 0 ? "▲" : "▼"} {text}</span>;
+  return <span className={`delta ${d > 0 ? "success" : "text-danger"}`}>{d > 0 ? <IconUp size={14} /> : <IconDown size={14} />} {text}</span>;
 }
 
 function FirstClosingView({ data, reload }: { data: AppData; reload: () => Promise<void> }) {
@@ -280,8 +281,8 @@ function ClosingForm({
             <div key={i} className="actions cost-row">
               <input placeholder="Komponen cost" value={c.label} onChange={(e) => setCosts(costs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
               <input type="number" placeholder="Rp" value={c.amount} onChange={(e) => setCosts(costs.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />
-              <button type="button" className="secondary small-btn" onClick={() => setCosts(costs.filter((_, j) => j !== i))}>
-                ✕
+              <button type="button" className="ghost icon-btn" aria-label="Hapus komponen cost" onClick={() => setCosts(costs.filter((_, j) => j !== i))}>
+                <IconX />
               </button>
             </div>
           ))}
