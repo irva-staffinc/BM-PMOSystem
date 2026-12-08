@@ -1,7 +1,10 @@
 // Perhitungan KPI sesuai SPEC.md §3 dan aturan status §5.
 // Semua tanggal berupa string "YYYY-MM-DD" dalam WIB (Asia/Jakarta).
 
-import type { Client, Project, ProgressEntry } from "./supabase";
+import { EMPTY_V2, type Client, type Project, type ProgressEntry, type V2Data } from "./supabase";
+import {
+  capitalMultiplier, fulfillmentRates, latestPksByProject, mbrRequirements, pcaStatus, podStatus, isWorking,
+} from "./v2";
 
 // ---------------------------------------------------------------------
 // Status
@@ -36,86 +39,12 @@ export function rollup(statuses: Status[]): Status {
   return "on_track";
 }
 
-// ---------------------------------------------------------------------
-// Tanggal (WIB)
-// ---------------------------------------------------------------------
-
-const MONTHS_ID = [
-  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
-];
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-export function todayWIB(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
-
-export const monthOf = (date: string) => date.slice(0, 7);
-export const dayOf = (date: string) => Number(date.slice(8, 10));
-
-export function lastDayOfMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return `${month}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
-}
-
-export function addMonths(month: string, n: number): string {
-  const [y, m] = month.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1 + n, 1));
-  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}`;
-}
-
-export function addDays(date: string, n: number): string {
-  const t = new Date(`${date}T00:00:00Z`);
-  t.setUTCDate(t.getUTCDate() + n);
-  return t.toISOString().slice(0, 10);
-}
-
-export function diffDays(from: string, to: string): number {
-  return Math.round(
-    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000,
-  );
-}
-
-export function formatMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  return `${MONTHS_ID[m - 1]} ${y}`;
-}
-
-export function formatDate(date: string): string {
-  const [y, m, d] = date.slice(0, 10).split("-").map(Number);
-  return `${d} ${MONTHS_ID[m - 1].slice(0, 3)} ${y}`;
-}
-
-export interface Period {
-  label: string;
-  start: string;
-  end: string;
-  /** Hari ini untuk periode berjalan, hari terakhir untuk periode tertutup. */
-  evalDate: string;
-  closed: boolean;
-}
-
-function makePeriod(label: string, start: string, end: string, today: string): Period {
-  const closed = end < today;
-  return { label, start, end, closed, evalDate: closed ? end : today < start ? start : today };
-}
-
-export function monthPeriod(month: string, today: string): Period {
-  return makePeriod(formatMonth(month), `${month}-01`, lastDayOfMonth(month), today);
-}
-
-export function quarterPeriod(month: string, today: string): Period {
-  const [y, m] = month.split("-").map(Number);
-  const q = Math.floor((m - 1) / 3) + 1;
-  const startMonth = `${y}-${pad((q - 1) * 3 + 1)}`;
-  return makePeriod(`Q${q} ${y}`, `${startMonth}-01`, lastDayOfMonth(addMonths(startMonth, 2)), today);
-}
+// Helper tanggal dipindah ke ./dates (dipakai juga oleh ./v2).
+export * from "./dates";
+import {
+  addDays, dayOf, formatDate, formatMonth, monthOf, monthPeriod, quarterLabelOf, quarterPeriod,
+  addMonths, type Period,
+} from "./dates";
 
 // ---------------------------------------------------------------------
 // Definisi KPI
@@ -160,18 +89,13 @@ export const KPI_DEFINITIONS: KpiDefinition[] = [
     textLabel: "Bulan yang dinilai (YYYY-MM)",
   },
   {
-    id: 5, code: "KPI-05", name: "Capital Multiplier", period: "monthly", target: "TBD (D-01)",
-    eventTypes: [{ value: "capital_multiplier_actual", label: "Realisasi capital multiplier" }],
-    valueLabel: "Nilai aktual",
+    id: 5, code: "KPI-05", name: "Capital Multiplier", period: "monthly", target: "100% invoice on time",
+    eventTypes: [],
   },
   {
-    id: 6, code: "KPI-06", name: "Worker Fulfillment Rate", period: "monthly", target: "≥ 90% (usulan, D-10)",
-    eventTypes: [
-      { value: "position_requested", label: "Permintaan posisi" },
-      { value: "position_filled", label: "Posisi terisi" },
-      { value: "position_cancelled", label: "Permintaan dibatalkan" },
-    ],
-    valueLabel: "Jumlah posisi", textLabel: "Nama posisi", needsProject: true,
+    id: 6, code: "KPI-06", name: "Worker Fulfillment Rate", period: "monthly", target: "≥ 90%",
+    // V2: otomatis dari board Fulfillment AMS, tidak ada input manual.
+    eventTypes: [],
   },
   {
     id: 7, code: "KPI-07", name: "Project Overview Document", period: "monthly", target: "100%",
@@ -193,7 +117,16 @@ export function kpiById(id: number): KpiDefinition | undefined {
   return KPI_DEFINITIONS.find((d) => d.id === id);
 }
 
+/** Jenis entri V1 yang di V2 tidak lagi diisi manual (tetap tampil di riwayat). */
+const LEGACY_EVENT_LABEL: Record<string, string> = {
+  capital_multiplier_actual: "Realisasi capital multiplier (V1)",
+  position_requested: "Permintaan posisi (V1)",
+  position_filled: "Posisi terisi (V1)",
+  position_cancelled: "Permintaan dibatalkan (V1)",
+};
+
 export function eventTypeLabel(eventType: string): string {
+  if (LEGACY_EVENT_LABEL[eventType]) return LEGACY_EVENT_LABEL[eventType];
   for (const d of KPI_DEFINITIONS) {
     const t = d.eventTypes.find((x) => x.value === eventType);
     if (t) return t.label;
@@ -238,7 +171,6 @@ const isActiveProject = (p: Project, evalDate: string) =>
 
 const pct = (n: number, d: number) => (d === 0 ? null : (n / d) * 100);
 const fmtPct = (v: number | null) => (v === null ? "N/A" : `${v.toFixed(1).replace(".", ",")}%`);
-const fmtNum = (v: number, digits = 2) => v.toFixed(digits).replace(".", ",");
 
 // ---------------------------------------------------------------------
 // Perhitungan KPI
@@ -251,6 +183,8 @@ export interface KpiInput {
   clients: Client[];
   projects: Project[];
   entries: ProgressEntry[];
+  /** Data V2 (Invoice, board AMS, survey, PKS, kontrak, POD/PCA, MBR). */
+  v2?: V2Data;
 }
 
 export interface KpiResult {
@@ -279,10 +213,17 @@ export function csatByClient(input: KpiInput): ClientCsat[] {
       e.value_numeric !== null &&
       inRange(e.event_date, period),
   );
+  const qLabel = quarterLabelOf(input.month);
+  const surveys = (input.v2 ?? EMPTY_V2).surveys.filter(
+    (s) => s.survey_type === "csat" && s.period === qLabel && s.status === "sudah_isi" && s.score !== null,
+  );
   return input.clients
     .filter((c) => c.status === "active")
     .map((client) => {
-      const scores = entries.filter((e) => e.client_id === client.id).map((e) => e.value_numeric as number);
+      const scores = [
+        ...entries.filter((e) => e.client_id === client.id).map((e) => e.value_numeric as number),
+        ...surveys.filter((s) => s.client_id === client.id).map((s) => s.score as number),
+      ];
       const average = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
       let status: Status;
       if (average === null) status = period.closed ? "off_track" : "at_risk";
@@ -303,6 +244,8 @@ export function clientsWithoutPulse(input: KpiInput): Client[] {
       )
       .map((e) => e.client_id),
   );
+  for (const s of (input.v2 ?? EMPTY_V2).surveys)
+    if (s.survey_type === "pulse" && s.period === input.month && s.status === "sudah_isi") submitted.add(s.client_id);
   return input.clients.filter((c) => c.status === "active" && !submitted.has(c.id));
 }
 
@@ -356,29 +299,43 @@ export function computeKpis(input: KpiInput): KpiResult[] {
     });
   }
 
-  // KPI-02 PKS project ongoing (V1: valid = status terakhir "signed")
+  const v2 = input.v2 ?? EMPTY_V2;
+  const clientIds = new Set(input.clients.map((c) => c.id));
+
+  // KPI-02 PKS project ongoing: PKS terakhir "Fully Signed" & masih berlaku (V2), atau entri V1 "signed"
   {
     const projects = input.projects.filter((p) => isActiveProject(p, quarter.evalDate));
-    const latest = latestBy(byKpi(2), (e) => e.project_id, quarter.evalDate);
-    const valid = projects.filter((p) => latest.get(p.id)?.value_text?.trim().toLowerCase() === "signed").length;
+    const legacy = latestBy(byKpi(2), (e) => e.project_id, quarter.evalDate);
+    const pks = latestPksByProject(v2);
+    const isValid = (p: Project) => {
+      const r = pks.get(p.id);
+      if (r) return r.status === "fully_signed" && (!r.end_date || r.end_date >= quarter.evalDate);
+      return legacy.get(p.id)?.value_text?.trim().toLowerCase() === "signed";
+    };
+    const valid = projects.filter(isValid).length;
     const value = pct(valid, projects.length);
     results.push({
       def: def(2), period: quarter, value, display: fmtPct(value),
       status: percentStatus(value, 100, quarter.closed),
-      detail: `${valid}/${projects.length} project ongoing dengan PKS signed`,
+      detail: `${valid}/${projects.length} project ongoing dengan PKS Fully Signed & berlaku`,
     });
   }
 
-  // KPI-03 Contract compliance (V1: belum ada tabel worker, penyebut = worker yang pernah dicatat)
+  // KPI-03 Contract compliance: worker yang bekerja harus sudah tanda tangan kontrak
   {
+    const working = v2.contracts.filter((w) => clientIds.has(w.client_id) && isWorking(w, month.evalDate));
+    const signed = working.filter((w) => w.sign_status === "sudah").length;
     const latest = latestBy(byKpi(3), (e) => e.worker_id, month.evalDate);
-    const workers = [...latest.values()].filter((e) => e.value_text?.trim().toLowerCase() !== "expired");
-    const compliant = workers.filter((e) => e.value_text?.trim().toLowerCase() === "signed").length;
-    const value = pct(compliant, workers.length);
+    const legacy = [...latest.values()].filter((e) => e.value_text?.trim().toLowerCase() !== "expired");
+    const legacyOk = legacy.filter((e) => e.value_text?.trim().toLowerCase() === "signed").length;
+    const total = working.length + legacy.length;
+    const ok = signed + legacyOk;
+    const value = pct(ok, total);
+    const noContract = working.length - signed;
     results.push({
       def: def(3), period: month, value, display: fmtPct(value),
-      status: percentStatus(value, 100, month.closed),
-      detail: `${compliant}/${workers.length} worker tercatat compliant (parsial: dokumen wajib TBD, D-02)`,
+      status: noContract > 0 ? "off_track" : percentStatus(value, 100, month.closed),
+      detail: `${ok}/${total} worker bekerja dengan kontrak signed${noContract ? ` · ${noContract} TANPA KONTRAK` : ""}`,
     });
   }
 
@@ -396,77 +353,98 @@ export function computeKpis(input: KpiInput): KpiResult[] {
     }
     results.push({
       def: def(4), period: month, value, status, display: fmtPct(value),
-      detail: `${total - missing}/${total} klien aktif sudah submit`,
+      detail: `${total - missing}/${total} klien aktif sudah isi pulse check`,
     });
   }
 
-  // KPI-05 Capital multiplier — menunggu keputusan D-01
+  // KPI-05 Capital multiplier: % invoice on time (kirim ≤ X hari dari gajian & dibayar ≤ due date)
   {
-    const total = byKpi(5)
-      .filter((e) => inRange(e.event_date, month))
-      .reduce((a, e) => a + (e.value_numeric ?? 0), 0);
+    const rows = capitalMultiplier(v2, activeClients, input.month, input.today);
+    const onTime = rows.reduce((a, r) => a + r.onTime, 0);
+    const late = rows.reduce((a, r) => a + r.late, 0);
+    const pending = rows.reduce((a, r) => a + r.pending, 0);
+    const bast = rows.reduce((a, r) => a + r.bastPending, 0);
+    const value = pct(onTime, onTime + late);
     results.push({
-      def: def(5), period: month, value: null, status: "na", display: "Belum dikonfigurasi",
-      detail: `Rumus menunggu keputusan D-01. Total aktual tercatat: ${fmtNum(total)}`,
+      def: def(5), period: month, value, display: fmtPct(value),
+      status: percentStatus(value, 100, month.closed && pending === 0),
+      detail:
+        `${onTime} on time · ${late} terlambat · ${pending} berjalan` +
+        (bast ? ` · ${bast} pending BAST/GR klien (mempengaruhi capital multiplier)` : ""),
     });
   }
 
-  // KPI-06 Worker fulfillment (V1: bulan permintaan = event_date permintaan)
+  // KPI-06 Worker fulfillment — otomatis dari board Fulfillment AMS (posisi dengan needed-by di bulan ini)
   {
-    const inMonth = byKpi(6).filter((e) => inRange(e.event_date, month));
-    const sum = (type: string) =>
-      inMonth.filter((e) => e.event_type === type).reduce((a, e) => a + (e.value_numeric ?? 0), 0);
-    const requested = Math.max(0, sum("position_requested") - sum("position_cancelled"));
-    const filled = Math.min(sum("position_filled"), requested);
+    const rows = fulfillmentRates(v2, activeClients, input.month, month.evalDate);
+    const requested = rows.reduce((a, r) => a + r.requested, 0);
+    const filled = rows.reduce((a, r) => a + r.filled, 0);
     const value = pct(filled, requested);
     results.push({
       def: def(6), period: month, value, display: fmtPct(value),
       status: percentStatus(value, 90, month.closed),
-      detail: `${fmtNum(filled, 0)}/${fmtNum(requested, 0)} posisi terisi`,
+      detail: `${filled}/${requested} posisi terisi (Join/Injected) dari board AMS`,
     });
   }
 
-  // KPI-07 & KPI-08 — project aktif (lewat masa tenggang 14 hari) yang punya entri
+  // KPI-07 POD & KPI-08 PCA — project aktif (lewat masa tenggang 14 hari)
   for (const id of [7, 8]) {
     const cutoff = addDays(month.evalDate, -14);
     const projects = input.projects.filter(
       (p) => isActiveProject(p, month.evalDate) && p.start_date < cutoff,
     );
-    const done = new Set(
+    const legacy = new Set(
       byKpi(id).filter((e) => e.event_date <= month.evalDate && e.project_id).map((e) => e.project_id as string),
     );
-    const ok = projects.filter((p) => done.has(p.id)).length;
+    const hasV2 = (p: Project) =>
+      v2.documents.some((d) => d.project_id === p.id && d.doc_type === (id === 7 ? "pod" : "pca"));
+    const ok = projects.filter((p) => {
+      if (hasV2(p))
+        return id === 7
+          ? podStatus(v2.documents, p.id).status === "ada"
+          : pcaStatus(v2.documents, p, month.evalDate).status === "sudah_assess";
+      return legacy.has(p.id);
+    }).length;
     const value = pct(ok, projects.length);
     results.push({
       def: def(id), period: month, value, display: fmtPct(value),
       status: percentStatus(value, 100, month.closed),
-      detail: `${ok}/${projects.length} project aktif ${id === 7 ? "punya dokumen" : "sudah di-assess"}`,
+      detail: `${ok}/${projects.length} project aktif ${id === 7 ? "punya POD terbaru" : "PCA belum jatuh tempo"}`,
     });
   }
 
-  // KPI-09 MBR untuk bulan yang dilihat (deadline tgl 8 bulan berikutnya)
+  // KPI-09 MBR untuk bulan yang dilihat (kirim ≤ tgl 8 bulan berikutnya; PS tgl 5)
   {
+    const reqs = mbrRequirements(v2, activeClients, input.month);
     const next = addMonths(input.month, 1);
-    const dueStart = `${next}-01`;
-    const deadline = `${next}-08`;
+    const sentOk = reqs.filter((r) => r.sentOnTime === true).length;
+    const late = reqs.filter(
+      (r) => r.sentOnTime === false || (r.sentOnTime === null && input.today > r.dueDate),
+    ).length;
+    const value = pct(sentOk, reqs.length);
     let status: Status;
     let display: string;
-    let detail: string;
-    if (input.today < dueStart) {
+    let detail = `${sentOk}/${reqs.length} MBR terkirim tepat waktu`;
+    if (reqs.length === 0) {
+      status = "na";
+      display = "N/A";
+    } else if (input.today < `${next}-01` && sentOk < reqs.length) {
       status = "na";
       display = "Belum jatuh tempo";
-      detail = `Draft dibuat ${formatDate(dueStart)}, deadline ${formatDate(deadline)}`;
-    } else if (input.today <= deadline) {
-      const left = diffDays(input.today, deadline);
-      status = dayOf(input.today) <= 5 ? "on_track" : "at_risk";
-      display = left === 0 ? "Hari ini" : `D-${left}`;
-      detail = `Deadline ${formatDate(deadline)} 23:59 WIB`;
-    } else {
+      detail = `Draft dibuat ${formatDate(`${next}-01`)}, deadline ${formatDate(`${next}-08`)}`;
+    } else if (late > 0) {
       status = "off_track";
-      display = "Lewat deadline";
-      detail = "V1 belum mencatat submit MBR, jadi status mengikuti tanggal saja";
+      display = fmtPct(value);
+      detail += ` · ${late} terlambat`;
+    } else if (sentOk === reqs.length) {
+      status = "on_track";
+      display = fmtPct(value);
+    } else {
+      status = dayOf(input.today) <= 5 ? "on_track" : "at_risk";
+      display = fmtPct(value);
+      detail += ` · deadline ${formatDate(`${next}-08`)}`;
     }
-    results.push({ def: def(9), period: month, value: null, status, display, detail });
+    results.push({ def: def(9), period: month, value, status, display, detail });
   }
 
   return results.sort((a, b) => a.def.id - b.def.id);

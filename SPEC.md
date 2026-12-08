@@ -37,7 +37,7 @@ Prinsip utama:
 | Klien aktif | Klien berstatus `active` pada `eval_date`. |
 | Project aktif | Project berstatus `active` atau `ongoing` pada `eval_date`. Dalam spec ini "project ongoing" (KPI-02) = "project aktif" (KPI-07, KPI-08). |
 | Worker aktif | Worker yang sedang ditempatkan (deployed) di klien pada `eval_date`. |
-| BM (Business Manager) | Pemilik KPI dan penanggung jawab laporan. Di sistem memakai role `admin`. |
+| BM (Business Manager) | Pemilik KPI dan penanggung jawab laporan. Di sistem memakai role `bm` (V2). Role `admin` (Admin) punya hak yang sama dengan BM. |
 | PMO | Project Management Officer yang memegang klien dan mengisi progres. Di sistem memakai role `member`. |
 | PIC / PMO assigned | PMO yang di-assign ke klien. Satu klien bisa punya ≥ 1 PMO. |
 | pp | Percentage point (poin persentase). |
@@ -332,7 +332,7 @@ Semua jadwal memakai WIB. Kanal pengiriman bergantung pada D-03; notifikasi in-a
 
 ### 7.1 Matriks akses
 
-| Kemampuan | BM (role `admin`) | PMO (role `member`) |
+| Kemampuan | BM (role `bm`) / Admin (role `admin`) | PMO (role `member`) |
 |---|---|---|
 | Lihat klien | Semua klien | Hanya klien yang di-assign |
 | Tombol "Tambah Progres" (buat entri) | Ya, semua klien | Ya, hanya klien yang di-assign |
@@ -394,3 +394,80 @@ Field log: `timestamp` (WIB), `actor`, `action`, `object_type`, `object_id`, `be
 7. Setelah MBR disubmit, angka laporan tidak berubah walaupun ada entri baru untuk bulan tersebut.
 8. Setiap perubahan entri dan target tercatat di audit log dengan nilai sebelum dan sesudah.
 9. Klien dengan rata-rata CSAT kuartal < 8,0 tampil merah.
+
+---
+
+## 10. V2 — Sistem Kerja Real PMO
+
+V2 meng-upgrade V1 (semua fitur V1 tetap ada). Data V2 disimpan di tabel baru (`supabase/schema_v2.sql`) dan KPI dihitung dari `progress_entries` + tabel V2, bukan angka hardcode.
+
+### 10.1 Ritme mingguan
+
+| Hari | Kegiatan |
+|---|---|
+| Jumat | PMO update **Invoice Tracker**, **Fulfillment AMS**, dan **Control Tower** (problem, action plan, PIC, RAG). |
+| Senin | **Control Tower** dipresentasikan di Weekly Meeting memakai **Presentation mode**. |
+
+- "Jumat ini" = Jumat minggu berjalan (Selasa–Jumat) atau Jumat kemarin (Sabtu–Senin). Meeting = Jumat + 3 hari.
+- Update dihitung "Sudah Update Jumat Ini" jika terjadi antara Selasa sebelum Jumat s.d. Senin meeting.
+- Checklist Jumat per klien: Invoice Tracker sudah update? Fulfillment AMS sudah update? POD & PCA sudah di-drop? Jika ada yang belum, Control Tower menampilkan banner **"Belum Siap Presentasi Senin"**.
+
+### 10.2 Role
+
+| Role | Hak |
+|---|---|
+| PMO (`member`) | Update data klien yang di-assign, drop file, update status Jumat. Hanya bisa menghapus data miliknya. |
+| BM (`bm`) | Melihat agregat semua PMO, verifikasi, mempresentasikan Control Tower Senin, mengatur parameter klien. |
+| Admin (`admin`) | Sama dengan BM. |
+
+### 10.3 Halaman
+
+| Halaman | Isi |
+|---|---|
+| `/control-tower` | Header periode minggu, tanggal meeting Senin, PMO sudah/belum update. Card per klien: RAG (otomatis dari red flag, bisa ditimpa), problem / action plan / PIC, checklist Jumat, red flag, KPI Project klien (jika ada) atau 9 KPI PMO. Presentation mode: fullscreen, font besar, tanpa tombol edit, tombol Next Klien (← → / Esc). |
+| `/invoice-tracker` | Tabel invoice per klien: periode, tanggal gajian, tanggal invoice dikirim (selisih hari), PO turun, due date (past due), status pembayaran, nominal, estimasi vs aktual disbursement, evidence BAST/GR/Invoice. Last Updated + "Sudah/Belum Update Jumat Ini". Filter klien tricky (wajib BAST/GR). Tombol Drop File Invoice Tracker (Excel/PDF sebagai lampiran; data tetap diinput di dashboard). Capital Multiplier per klien. |
+| `/fulfillment` | Board HR Shortlist → Scheduling → Interview → Offer → Join → Injected to AMS. Sumber AMS / eksternal (LinkedIn, Job Post, …). Tombol Inject ke AMS. Fulfillment Rate per klien per bulan otomatis. |
+| `/pmo-kpi` | CSAT & Pulse Check, PKS (baru & perpanjangan), Kontrak Worker, POD & PCA. |
+| `/mbr` | Daftar MBR wajib per klien, generator draft, edit Kendala & Action Plan, tanggal kirim, metode. |
+| `/first-closing` | Gross Revenue, Gross Margin, %GPM, breakdown cost, forecast tahunan; perbandingan otomatis vs bulan lalu; penjelasan wajib jika naik/turun. |
+
+### 10.4 Status pembayaran invoice & Capital Multiplier (KPI-05)
+
+- Status: Belum Kirim · Menunggu BAST/GR · Menunggu Pembayaran · Sudah Dibayar · Overdue. Invoice yang belum dibayar dan lewat due date tampil sebagai Overdue.
+- Klien tricky (`clients.requires_bast_gr`, mis. Danone): jika status Menunggu BAST/GR lebih dari `bast_gr_warning_days` hari (default 14) → warning kuning **"Pending klien, capital multiplier akan mundur"**.
+- Invoice **on time** = dikirim ≤ `invoice_max_send_days` (default 3) hari setelah tanggal gajian **dan** dibayar ≤ due date. Terlambat jika salah satunya gagal. Selain itu "berjalan" (belum bisa dinilai).
+- Capital Multiplier per klien = invoice on time ÷ (on time + terlambat) untuk periode invoice bulan tersebut. KPI-05 = agregat semua klien, target 100%. Rumus ini mengisi keputusan D-01.
+- Estimasi disbursement vs aktual ditampilkan per tanggal beserta selisihnya.
+
+### 10.5 Fulfillment (KPI-06)
+
+- Posisi (`ams_positions`) punya jumlah diminta/dibatalkan dan tanggal dibutuhkan. Kandidat (`ams_candidates`) bergerak antar stage.
+- Red flag: kandidat tidak pindah stage ≥ 7 hari ("tidak bergerak sejak Jumat lalu"); kandidat Join tapi belum di-inject ke AMS.
+- Fulfillment Rate per klien per bulan = kandidat Join/Injected ÷ (diminta − dibatalkan), untuk posisi dengan tanggal dibutuhkan di bulan itu. Target ≥ 90%. Tidak ada input manual.
+
+### 10.6 KPI lain
+
+| KPI | V2 |
+|---|---|
+| KPI-01 CSAT | `client_surveys` tipe `csat` (Decision Maker, per kuartal `YYYY-Qn`): tanggal link, reminder 1–3, status Belum/Sudah Isi, skor. Tip: "CSAT baik = service memuaskan. Achieved dengan daily activity & deliver keinginan klien dengan baik." Red flag "Perlu Reminder ke Klien" jika 7 hari setelah link belum diisi. |
+| KPI-04 Pulse Check | `client_surveys` tipe `pulse` (User, per bulan `YYYY-MM`), aturan reminder sama. Berbeda dari CSAT. |
+| KPI-02 PKS | `pks_records`. Baru: Di BD → Feedback Legal → Draft ke Klien → Tektokan → Fully Signed, bola di BD/Legal/Klien. Perpanjangan: H-90 Follow Up → Request Addendum → Draft Kirim → Tektokan → Fully Signed, catatan perubahan addendum. Link thread Slack & history. Reminder H-90 sebelum PKS berakhir. Valid = PKS terakhir project Fully Signed dan masih berlaku. |
+| KPI-03 Contract Compliance | `worker_contracts` per worker: jenis kontrak, status tanda tangan Belum / Di Privy / Sudah, kendala (Di Privy / Isi Kontrak / Lainnya + catatan), label New Joiner / Perpanjangan. Red flag besar **"WORKER BEKERJA TANPA KONTRAK"**. Compliance = worker bekerja yang sudah tanda tangan ÷ worker bekerja. |
+| KPI-07 POD | `project_documents` tipe `pod`: status Ada / Belum Ada / Perlu Update, file, checklist (Awal project join, Info Klien, Stakeholders Management, Cut Off Period, Cara Payroll, Cara Invoicing, Syarat & Ketentuan Klien) supaya PMO sekunder bisa take over. |
+| KPI-08 PCA | `project_documents` tipe `pca`: saat join project, 3 bulan setelahnya, lalu tiap 6 bulan (atau jadwal manual). Status Sudah Assess / Belum Assess / Jatuh Tempo. |
+| KPI-09 MBR | `mbr_reports`: dikirim paling lambat tanggal 8 bulan berikutnya. Klien dengan 2 MBR (mis. Sony): PS tanggal 5, Proman tanggal 8, offline. KPI = MBR terkirim tepat waktu ÷ MBR wajib. |
+
+Entri V1 (`progress_entries`) tetap dihitung sebagai data lama jika belum ada data V2 untuk entitas yang sama.
+
+### 10.7 MBR generator
+
+Draft disusun otomatis dari Control Tower (RAG, problem, action plan terakhir) + Invoice + Fulfillment + KPI (KPI Project klien dan 9 KPI PMO). PMO mengedit Kendala & Action Plan, mengisi tanggal kirim, metode, dan status (Draft / Siap Kirim / Terkirim).
+
+### 10.8 First Closing
+
+Per klien per bulan: Gross Revenue, Gross Margin, %GPM (= margin ÷ revenue), breakdown cost, forecast tahunan. Perbandingan otomatis dengan bulan lalu (revenue, %GPM, cost, forecast). Saat submit, penjelasan wajib diisi jika revenue, margin, atau %GPM berubah dibanding bulan lalu.
+
+### 10.9 Tabel V2 (`supabase/schema_v2.sql`)
+
+`invoices`, `invoice_tracker_updates`, `ams_positions`, `ams_candidates`, `client_project_kpis`, `control_tower_items`, `mbr_reports`, `first_closings`, `client_surveys`, `pks_records`, `worker_contracts`, `project_documents`, plus kolom pengaturan di `clients` (`requires_bast_gr`, `bast_gr_warning_days`, `invoice_max_send_days`, `mbr_types`, `mbr_offline`) dan bucket Storage privat `pmo-files` (path `<client_id>/<folder>/<file>`). Semua tabel memakai RLS: PMO hanya klien yang di-assign, BM/Admin semua.
+

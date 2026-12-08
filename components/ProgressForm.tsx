@@ -110,6 +110,11 @@ export default function ProgressForm({ data, onSaved }: { data: AppData; onSaved
       <p className="muted small">
         Isi setiap ada progres atau kejadian. Tanggal kejadian menentukan periode KPI; tanggal input dicatat otomatis.
       </p>
+      <p className="muted small">
+        V2: Capital Multiplier (KPI-05) dihitung dari Invoice Tracker, Fulfillment (KPI-06) dari board Fulfillment AMS, dan
+        MBR (KPI-09) dari menu MBR. CSAT/Pulse, PKS, kontrak worker, POD & PCA lebih lengkap diisi di menu
+        &quot;CSAT · PKS · Kontrak · POD/PCA&quot;.
+      </p>
 
       <label>
         Klien

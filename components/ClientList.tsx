@@ -1,6 +1,8 @@
 "use client";
 
-import type { AppData } from "@/lib/supabase";
+import { useState } from "react";
+import { isManager, type AppData, type Client } from "@/lib/supabase";
+import { RecordForm, type Field } from "@/components/ui";
 import {
   STATUS_LABEL,
   clientsWithoutPulse,
@@ -12,11 +14,23 @@ import {
   todayWIB,
 } from "@/lib/kpi";
 
-export default function ClientList({ data }: { data: AppData }) {
+const SETTINGS_FIELDS: Field[] = [
+  { key: "requires_bast_gr", label: "Klien tricky: invoice perlu BAST/GR (mis. Danone)", type: "bool" },
+  { key: "bast_gr_warning_days", label: "Warning jika menunggu BAST/GR lebih dari (hari)", type: "number", required: true },
+  { key: "invoice_max_send_days", label: "Batas kirim invoice setelah tanggal gajian (hari)", type: "number", required: true },
+  { key: "mbr_types", label: "Jenis MBR", type: "checklist", options: [
+    { value: "reguler", label: "Reguler (tgl 8)" }, { value: "ps", label: "PS (tgl 5)" }, { value: "proman", label: "Proman (tgl 8)" },
+  ] },
+  { key: "mbr_offline", label: "MBR dipresentasikan offline", type: "bool" },
+];
+
+export default function ClientList({ data, onChanged }: { data: AppData; onChanged: () => Promise<void> }) {
+  const [editing, setEditing] = useState<Client | null>(null);
   const today = todayWIB();
   const month = monthOf(today);
-  const input = { month, today, clients: data.clients, projects: data.projects, entries: data.entries };
-  const isAdmin = data.me.role === "admin";
+  const input = { month, today, clients: data.clients, projects: data.projects, entries: data.entries, v2: data.v2 };
+  const isAdmin = isManager(data.me);
+  const v2Ready = !data.missingTables.length;
 
   const csat = new Map(csatByClient(input).map((r) => [r.client.id, r]));
   const missingPulse = new Set(clientsWithoutPulse(input).map((c) => c.id));
@@ -32,6 +46,35 @@ export default function ClientList({ data }: { data: AppData }) {
       .filter((n): n is string => Boolean(n));
 
   return (
+    <div className="stack">
+    {editing && (
+      <RecordForm
+        key={editing.id}
+        table="clients"
+        title={`pengaturan V2 — ${editing.name}`}
+        fields={SETTINGS_FIELDS}
+        initial={{
+          id: editing.id,
+          requires_bast_gr: editing.requires_bast_gr ?? false,
+          bast_gr_warning_days: editing.bast_gr_warning_days ?? 14,
+          invoice_max_send_days: editing.invoice_max_send_days ?? 3,
+          mbr_types: Object.fromEntries((editing.mbr_types ?? ["reguler"]).map((t) => [t, true])),
+          mbr_offline: editing.mbr_offline ?? false,
+        }}
+        clients={data.clients}
+        projects={[]}
+        validate={(v) => (Object.values(v.mbr_types as Record<string, boolean>).some(Boolean) ? null : "Pilih minimal satu jenis MBR.")}
+        transform={(v) => ({
+          ...v,
+          mbr_types: Object.entries(v.mbr_types as Record<string, boolean>).filter(([, on]) => on).map(([k]) => k),
+        })}
+        onCancel={() => setEditing(null)}
+        onSaved={async () => {
+          setEditing(null);
+          await onChanged();
+        }}
+      />
+    )}
     <section className="card">
       <h2>{isAdmin ? "Semua klien" : "Klien saya"}</h2>
       <p className="muted small">
@@ -48,6 +91,7 @@ export default function ClientList({ data }: { data: AppData }) {
               <th>CSAT</th>
               <th>Pulse check</th>
               {isAdmin && <th>PMO (PIC)</th>}
+              <th>Invoice / MBR</th>
             </tr>
           </thead>
           <tbody>
@@ -91,12 +135,24 @@ export default function ClientList({ data }: { data: AppData }) {
                     )}
                   </td>
                   {isAdmin && <td>{picsOf(c.id).join(", ") || "—"}</td>}
+                  <td className="small">
+                    {c.requires_bast_gr ? `Wajib BAST/GR (warning > ${c.bast_gr_warning_days ?? 14} hr)` : "Reguler"}
+                    <div className="muted">
+                      Kirim ≤ H+{c.invoice_max_send_days ?? 3} · MBR {(c.mbr_types ?? ["reguler"]).join(" + ")}
+                      {c.mbr_offline ? " (offline)" : ""}
+                    </div>
+                    {isAdmin && v2Ready && (
+                      <button className="secondary small-btn" onClick={() => setEditing(c)}>
+                        Atur
+                      </button>
+                    )}
+                  </td>
                 </tr>
               );
             })}
             {data.clients.length === 0 && (
               <tr>
-                <td colSpan={isAdmin ? 7 : 6} className="muted">
+                <td colSpan={isAdmin ? 8 : 7} className="muted">
                   {isAdmin ? "Belum ada klien." : "Belum ada klien yang di-assign ke Anda."}
                 </td>
               </tr>
@@ -106,5 +162,6 @@ export default function ClientList({ data }: { data: AppData }) {
       </div>
       <p className="muted small">Arti warna CSAT: {STATUS_LABEL.on_track} ≥ 8,0 · {STATUS_LABEL.off_track} &lt; 8,0</p>
     </section>
+    </div>
   );
 }
