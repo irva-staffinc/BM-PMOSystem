@@ -3,9 +3,9 @@
 import { IconAlert } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
-import { ClientFilter, DropFileButton, FileLink, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
+import { BackupTag, ClientFilter, DropFileButton, FileLink, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
 import { addMonths, diffDays, formatDate, formatMonth, formatRupiah, monthOf, todayWIB } from "@/lib/dates";
-import { getSupabase, isManager, myClients, type AppData, type Invoice, type PaymentStatus } from "@/lib/supabase";
+import { canEditClient, editableClients, getSupabase, isBackupClient, isManager, myClients, type AppData, type Invoice, type PaymentStatus } from "@/lib/supabase";
 import {
   PAYMENT_STATUS_LABEL,
   capitalMultiplier,
@@ -59,6 +59,8 @@ function InvoiceTracker({ data, reload }: { data: AppData; reload: () => Promise
   const today = todayWIB();
   const cycle = weekCycle(today);
   const clients = myClients(data, today);
+  const editable = editableClients(data, today);
+  const canEdit = (cid: string) => canEditClient(data, cid, today);
   const [clientId, setClientId] = useState("");
   const [month, setMonth] = useState("");
   /** Periode Capital Multiplier: filter periode, atau default bulan lalu (invoice gajian bulan lalu sedang ditagih). */
@@ -99,9 +101,13 @@ function InvoiceTracker({ data, reload }: { data: AppData; reload: () => Promise
             </p>
           </div>
           <div className="actions">
-            <button onClick={() => editor.open("new", { client_id: clientId || clients[0]?.id || "", invoice_period: month || addMonths(monthOf(today), -1), payment_status: "belum_kirim", po_received: false })}>
+            <button
+              disabled={editable.length === 0}
+              onClick={() => editor.open("new", { client_id: (clientId && canEdit(clientId) ? clientId : editable[0]?.id) || "", invoice_period: month || addMonths(monthOf(today), -1), payment_status: "belum_kirim", po_received: false })}
+            >
               + Invoice
             </button>
+            {(!clientId || canEdit(clientId)) && (
             <DropFileButton
               clientId={clientId || null}
               folder="invoice-tracker"
@@ -109,6 +115,7 @@ function InvoiceTracker({ data, reload }: { data: AppData; reload: () => Promise
               label={clientId ? "Drop File Invoice Tracker" : "Drop File (pilih klien)"}
               onUploaded={(path) => logUpdate(clientId, "file_drop", path)}
             />
+            )}
           </div>
         </div>
         <div className="actions filters">
@@ -135,7 +142,7 @@ function InvoiceTracker({ data, reload }: { data: AppData; reload: () => Promise
           title="Invoice"
           fields={INVOICE_FIELDS}
           initial={editor.editing.initial}
-          clients={clients}
+          clients={editable}
           projects={data.projects}
           canDelete={manager || editor.editing.initial.created_by === data.me.id}
           validate={(v) =>
@@ -168,14 +175,15 @@ function InvoiceTracker({ data, reload }: { data: AppData; reload: () => Promise
                   <tr key={c.id}>
                     <td>
                       <strong>{c.name}</strong>
-                      {c.requires_bast_gr && <span className="muted small"> · wajib BAST/GR</span>}
+                      {c.requires_bast_gr && <span className="muted small"> · wajib BAST/GR</span>}{" "}
+                      <BackupTag show={isBackupClient(data, c.id, today)} />
                     </td>
                     <td>{chk.invoiceLast ? `${formatDate(chk.invoiceLast)} (Jumat ${formatDate(lastFridayOn(chk.invoiceLast))})` : "Belum pernah"}</td>
                     <td>
                       {chk.invoice ? <Pill tone="green">Sudah Update Jumat Ini</Pill> : <Pill tone="red">Belum Update Jumat Ini</Pill>}
                     </td>
                     <td>
-                      {!chk.invoice && (
+                      {!chk.invoice && canEdit(c.id) && (
                         <button className="secondary small-btn" onClick={() => logUpdate(c.id, "weekly").catch((e) => setMsg(String(e)))}>
                           Tandai sudah dicek (tidak ada perubahan)
                         </button>
@@ -210,7 +218,13 @@ function InvoiceTracker({ data, reload }: { data: AppData; reload: () => Promise
             </thead>
             <tbody>
               {invoices.map((inv) => (
-                <InvoiceRow key={inv.id} inv={inv} data={data} today={today} onEdit={() => editor.open(inv.id, { ...inv })} />
+                <InvoiceRow
+                  key={inv.id}
+                  inv={inv}
+                  data={data}
+                  today={today}
+                  onEdit={canEdit(inv.client_id) ? () => editor.open(inv.id, { ...inv }) : null}
+                />
               ))}
               {invoices.length === 0 && (
                 <tr>
@@ -329,7 +343,7 @@ function lastFridayOn(date: string): string {
   return t.toISOString().slice(0, 10);
 }
 
-function InvoiceRow({ inv, data, today, onEdit }: { inv: Invoice; data: AppData; today: string; onEdit: () => void }) {
+function InvoiceRow({ inv, data, today, onEdit }: { inv: Invoice; data: AppData; today: string; onEdit: (() => void) | null }) {
   const client = data.clients.find((c) => c.id === inv.client_id);
   const e = evaluateInvoice(inv, client, today);
   return (
@@ -370,9 +384,13 @@ function InvoiceRow({ inv, data, today, onEdit }: { inv: Invoice; data: AppData;
         <div>Invoice: <FileLink path={inv.invoice_file} /></div>
       </td>
       <td>
-        <button className="secondary small-btn" onClick={onEdit}>
-          Edit
-        </button>
+        {onEdit ? (
+          <button className="secondary small-btn" onClick={onEdit}>
+            Edit
+          </button>
+        ) : (
+          <span className="muted small">Read-only</span>
+        )}
         <div className="muted small">upd {diffDays(inv.updated_at.slice(0, 10), today)} hr lalu</div>
       </td>
     </tr>

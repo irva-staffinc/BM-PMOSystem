@@ -200,7 +200,14 @@ export function pmoUpdateStatus(data: AppData, today: string, clients: Client[])
   return pmos
     .map((u: AppUser) => {
       const mine = data.assignments
-        .filter((a) => a.user_id === u.id && ids.has(a.client_id) && a.start_date <= today && (!a.end_date || a.end_date >= today))
+        .filter(
+          (a) =>
+            a.user_id === u.id &&
+            ids.has(a.client_id) &&
+            (a.role_assignment ?? "main") === "main" && // backup tidak wajib update
+            a.start_date <= today &&
+            (!a.end_date || a.end_date >= today),
+        )
         .map((a) => a.client_id);
       const notReady = mine.filter((cid) => {
         const c = fridayChecklist(data, cid, today);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { getSupabase, isManager, type AppData, type ProgressEntry } from "@/lib/supabase";
+import { canEditClient, getSupabase, isManager, type AppData, type ProgressEntry } from "@/lib/supabase";
 import {
   STATUS_LABEL,
   addMonths,
@@ -328,7 +328,7 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
             </thead>
             <tbody>
               {monthEntries.map((e) => {
-                const mine = e.created_by === data.me.id;
+                const mine = e.created_by === data.me.id && canEditClient(data, e.client_id, today);
                 const busy = busyId === e.id;
                 return (
                   <tr key={e.id}>

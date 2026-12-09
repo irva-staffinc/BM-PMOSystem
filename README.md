@@ -12,7 +12,7 @@ Spesifikasi lengkap ada di [SPEC.md](SPEC.md).
 
 ## Setup
 
-1. Jalankan `supabase/schema_v1.sql`, lalu `supabase/schema_v2.sql` di Supabase SQL Editor (keduanya aman dijalankan ulang).
+1. Jalankan `supabase/schema_v1.sql`, `supabase/schema_v2.sql`, lalu `supabase/schema_v3_access.sql` di Supabase SQL Editor (semuanya aman dijalankan ulang). File ketiga mengaktifkan hak akses PMO main/backup (SPEC §11).
 2. Isi environment variables (Vercel: Settings > Environment Variables; lokal: `.env.local`, lihat `.env.example`):
    - `SUPABASE_URL`
    - `SUPABASE_ANON_KEY`

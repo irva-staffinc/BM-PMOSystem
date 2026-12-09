@@ -3,9 +3,12 @@
 import { IconClock, IconFlag, IconInfo } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
-import { ClientFilter, FileLink, Pill, RecordForm, useEditor, type Field, type Values } from "@/components/ui";
+import { BackupTag, ClientFilter, FileLink, Pill, RecordForm, useEditor, type Field, type Values } from "@/components/ui";
 import { diffDays, formatDate, monthOf, quarterLabelOf, todayWIB } from "@/lib/dates";
 import {
+  canEditClient,
+  editableClients,
+  isBackupClient,
   isManager,
   myClients,
   type AppData,
@@ -48,7 +51,12 @@ function PmoKpi({ data, reload }: { data: AppData; reload: () => Promise<void> }
   const clientName = new Map(data.clients.map((c) => [c.id, c.name]));
   const projectName = new Map(data.projects.map((p) => [p.id, p.name]));
   const canDelete = (v: Values) => isManager(data.me) || v.created_by === data.me.id;
-  const firstClient = clientId || clients[0]?.id || "";
+  // PMO main: lihat + edit. PMO backup (secondary): hanya lihat & download (RLS menolak tulisan).
+  const editable = editableClients(data, today);
+  const canEdit = (cid: string) => canEditClient(data, cid, today);
+  const isBackup = (cid: string) => isBackupClient(data, cid, today);
+  const access = { canEdit, isBackup, canAdd: editable.length > 0 };
+  const firstClient = (clientId && canEdit(clientId) ? clientId : editable[0]?.id) || "";
 
   const tabs: { id: Tab; label: string }[] = [
     { id: "survey", label: "CSAT & Pulse Check" },
@@ -65,7 +73,7 @@ function PmoKpi({ data, reload }: { data: AppData; reload: () => Promise<void> }
         title={title}
         fields={fields}
         initial={editor.editing.initial}
-        clients={clients}
+        clients={editable}
         projects={data.projects}
         canDelete={canDelete(editor.editing.initial)}
         onCancel={editor.close}
@@ -95,6 +103,7 @@ function PmoKpi({ data, reload }: { data: AppData; reload: () => Promise<void> }
 
       {tab === "survey" && (
         <SurveySection
+          access={access}
           data={data}
           ids={ids}
           today={today}
@@ -128,6 +137,7 @@ function PmoKpi({ data, reload }: { data: AppData; reload: () => Promise<void> }
 
       {tab === "pks" && (
         <PksSection
+          access={access}
           data={data}
           ids={ids}
           today={today}
@@ -149,6 +159,7 @@ function PmoKpi({ data, reload }: { data: AppData; reload: () => Promise<void> }
 
       {tab === "contract" && (
         <ContractSection
+          access={access}
           data={data}
           ids={ids}
           today={today}
@@ -171,6 +182,7 @@ function PmoKpi({ data, reload }: { data: AppData; reload: () => Promise<void> }
 
       {tab === "docs" && (
         <DocsSection
+          access={access}
           data={data}
           clients={shown}
           today={today}
@@ -193,6 +205,14 @@ function PmoKpi({ data, reload }: { data: AppData; reload: () => Promise<void> }
     </div>
   );
 }
+
+interface Access {
+  canEdit: (clientId: string) => boolean;
+  isBackup: (clientId: string) => boolean;
+  canAdd: boolean;
+}
+
+const ReadOnly = () => <span className="muted small">Read-only</span>;
 
 // ---------------------------------------------------------------------
 // CSAT & Pulse
@@ -220,12 +240,13 @@ const SURVEY_FIELDS: Field[] = [
 ];
 
 function SurveySection({
-  data, ids, today, clientName, onNew, onEdit, form,
+  access, data, ids, today, clientName, onNew, onEdit, form,
 }: {
   data: AppData;
   ids: Set<string>;
   today: string;
   clientName: Map<string, string>;
+  access: Access;
   onNew: (t: "csat" | "pulse") => void;
   onEdit: (s: ClientSurvey) => void;
   form: React.ReactNode;
@@ -249,8 +270,8 @@ function SurveySection({
         <div className="toolbar">
           <h3>Survey klien</h3>
           <div className="actions">
-            <button onClick={() => onNew("csat")}>+ CSAT</button>
-            <button className="secondary" onClick={() => onNew("pulse")}>+ Pulse Check</button>
+            <button disabled={!access.canAdd} onClick={() => onNew("csat")}>+ CSAT</button>
+            <button className="secondary" disabled={!access.canAdd} onClick={() => onNew("pulse")}>+ Pulse Check</button>
           </div>
         </div>
         <div className="table-wrap">
@@ -273,7 +294,7 @@ function SurveySection({
                 return (
                   <tr key={s.id} className={flag ? "row-red" : ""}>
                     <td>
-                      {clientName.get(s.client_id)}
+                      {clientName.get(s.client_id)} <BackupTag show={access.isBackup(s.client_id)} />
                       {s.respondent_name && <div className="muted small">{s.respondent_name}{s.respondent_role ? ` · ${s.respondent_role}` : ""}</div>}
                     </td>
                     <td>{s.survey_type === "csat" ? "CSAT (DM)" : "Pulse (User)"}</td>
@@ -293,7 +314,7 @@ function SurveySection({
                       {s.score === null ? "—" : <Pill tone={s.survey_type === "csat" && s.score < 8 ? "red" : "green"}>{s.score}</Pill>}
                     </td>
                     <td>
-                      <button className="secondary small-btn" onClick={() => onEdit(s)}>Edit</button>
+                      {access.canEdit(s.client_id) ? <button className="secondary small-btn" onClick={() => onEdit(s)}>Edit</button> : <ReadOnly />}
                     </td>
                   </tr>
                 );
@@ -337,13 +358,14 @@ const PKS_FIELDS: Field[] = [
 ];
 
 function PksSection({
-  data, ids, today, clientName, projectName, onNew, onEdit, form,
+  access, data, ids, today, clientName, projectName, onNew, onEdit, form,
 }: {
   data: AppData;
   ids: Set<string>;
   today: string;
   clientName: Map<string, string>;
   projectName: Map<string, string>;
+  access: Access;
   onNew: (t: PksRecord["pks_type"]) => void;
   onEdit: (r: PksRecord) => void;
   form: React.ReactNode;
@@ -373,8 +395,8 @@ function PksSection({
         <div className="toolbar">
           <h3>PKS</h3>
           <div className="actions">
-            <button onClick={() => onNew("baru")}>+ PKS Baru</button>
-            <button className="secondary" onClick={() => onNew("perpanjangan")}>+ PKS Perpanjangan</button>
+            <button disabled={!access.canAdd} onClick={() => onNew("baru")}>+ PKS Baru</button>
+            <button className="secondary" disabled={!access.canAdd} onClick={() => onNew("perpanjangan")}>+ PKS Perpanjangan</button>
           </div>
         </div>
         <p className="muted small">
@@ -398,7 +420,7 @@ function PksSection({
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <strong>{clientName.get(r.client_id)}</strong>
+                    <strong>{clientName.get(r.client_id)}</strong> <BackupTag show={access.isBackup(r.client_id)} />
                     {r.project_id && <div className="muted small">{projectName.get(r.project_id)}</div>}
                     {r.pks_number && <div className="muted small">{r.pks_number}</div>}
                   </td>
@@ -422,7 +444,7 @@ function PksSection({
                     <FileLink path={r.file_path} label="File PKS" />
                   </td>
                   <td>
-                    <button className="secondary small-btn" onClick={() => onEdit(r)}>Edit</button>
+                    {access.canEdit(r.client_id) ? <button className="secondary small-btn" onClick={() => onEdit(r)}>Edit</button> : <ReadOnly />}
                   </td>
                 </tr>
               ))}
@@ -470,12 +492,13 @@ const SIGN_LABEL: Record<WorkerContract["sign_status"], string> = { belum: "Belu
 const OBSTACLE_LABEL: Record<string, string> = { di_privy: "Di Privy", isi_kontrak: "Isi Kontrak", lainnya: "Lainnya" };
 
 function ContractSection({
-  data, ids, today, clientName, onNew, onEdit, form,
+  access, data, ids, today, clientName, onNew, onEdit, form,
 }: {
   data: AppData;
   ids: Set<string>;
   today: string;
   clientName: Map<string, string>;
+  access: Access;
   onNew: () => void;
   onEdit: (w: WorkerContract) => void;
   form: React.ReactNode;
@@ -500,7 +523,7 @@ function ContractSection({
               Compliance: {signed}/{working.length} worker yang sedang bekerja sudah tanda tangan kontrak.
             </p>
           </div>
-          <button onClick={onNew}>+ Worker</button>
+          <button disabled={!access.canAdd} onClick={onNew}>+ Worker</button>
         </div>
         <div className="table-wrap">
           <table>
@@ -525,7 +548,9 @@ function ContractSection({
                       <strong>{w.worker_name}</strong>
                       {flag && <div className="text-danger small">WORKER BEKERJA TANPA KONTRAK</div>}
                     </td>
-                    <td>{clientName.get(w.client_id)}</td>
+                    <td>
+                      {clientName.get(w.client_id)} <BackupTag show={access.isBackup(w.client_id)} />
+                    </td>
                     <td>
                       <Pill tone={w.contract_kind === "new_joiner" ? "blue" : "grey"}>
                         {w.contract_kind === "new_joiner" ? "New Joiner" : "Perpanjangan"}
@@ -546,7 +571,7 @@ function ContractSection({
                       {w.start_date && <div className="muted">{formatDate(w.start_date)}</div>}
                     </td>
                     <td>
-                      <button className="secondary small-btn" onClick={() => onEdit(w)}>Edit</button>
+                      {access.canEdit(w.client_id) ? <button className="secondary small-btn" onClick={() => onEdit(w)}>Edit</button> : <ReadOnly />}
                       <FileLink path={w.file_path} label="Kontrak" />
                     </td>
                   </tr>
@@ -588,11 +613,12 @@ const DOC_FIELDS: Field[] = [
 ];
 
 function DocsSection({
-  data, clients, today, onNew, onEdit, form,
+  access, data, clients, today, onNew, onEdit, form,
 }: {
   data: AppData;
   clients: Client[];
   today: string;
+  access: Access;
   onNew: (clientId: string, projectId: string, type: "pod" | "pca") => void;
   onEdit: (d: Values) => void;
   form: React.ReactNode;
@@ -624,7 +650,7 @@ function DocsSection({
                   return (
                     <tr key={p.id}>
                       <td>
-                        <strong>{c.name}</strong>
+                        <strong>{c.name}</strong> <BackupTag show={access.isBackup(c.id)} />
                         <div className="muted small">{p.name}</div>
                       </td>
                       <td>
@@ -650,6 +676,7 @@ function DocsSection({
                       </td>
                       <td className="nowrap">{formatDate(pca.nextDue)}</td>
                       <td>
+                        {access.canEdit(c.id) ? (
                         <div className="actions">
                           {pod.doc ? (
                             <button className="secondary small-btn" onClick={() => onEdit({ ...pod.doc })}>Update POD</button>
@@ -658,6 +685,9 @@ function DocsSection({
                           )}
                           <button className="small-btn" onClick={() => onNew(c.id, p.id, "pca")}>Drop File PCA</button>
                         </div>
+                        ) : (
+                          <ReadOnly />
+                        )}
                       </td>
                     </tr>
                   );

@@ -12,6 +12,15 @@ export function Pill({ tone, children }: { tone: "green" | "amber" | "red" | "gr
   return <span className={`pill tone-${tone}`}>{children}</span>;
 }
 
+/** Penanda klien backup (PMO secondary): data hanya bisa dilihat. */
+export function BackupTag({ show }: { show: boolean }) {
+  return show ? (
+    <span className="pill tone-amber backup-tag" title="Anda PMO backup klien ini: hanya bisa melihat & download file">
+      Backup · read-only
+    </span>
+  ) : null;
+}
+
 export function FileLink({ path, label = "Buka" }: { path: string | null | undefined; label?: string }) {
   const [err, setErr] = useState<string | null>(null);
   if (!path) return <span className="muted">—</span>;

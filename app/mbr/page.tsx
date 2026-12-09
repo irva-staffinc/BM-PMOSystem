@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
-import { ClientFilter, FileLink, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
+import { BackupTag, ClientFilter, FileLink, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
 import { STATUS_LABEL, computeKpis } from "@/lib/kpi";
 import { addMonths, dayOf, formatDate, formatMonth, lastDayOfMonth, monthOf, todayWIB } from "@/lib/dates";
-import { getSupabase, isManager, myClients, type AppData, type Client } from "@/lib/supabase";
+import { canEditClient, editableClients, getSupabase, isBackupClient, isManager, myClients, type AppData, type Client } from "@/lib/supabase";
 import {
   MBR_TYPE_LABEL,
   PAYMENT_STATUS_LABEL,
@@ -93,6 +93,8 @@ function Mbr({ data, reload }: { data: AppData; reload: () => Promise<void> }) {
   const today = todayWIB();
   const defaultMonth = dayOf(today) <= 8 ? addMonths(monthOf(today), -1) : monthOf(today);
   const clients = myClients(data, today);
+  const editable = editableClients(data, today);
+  const canEdit = (cid: string) => canEditClient(data, cid, today);
   const [month, setMonth] = useState(defaultMonth);
   const [clientId, setClientId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +160,7 @@ function Mbr({ data, reload }: { data: AppData; reload: () => Promise<void> }) {
           title="MBR"
           fields={MBR_FIELDS}
           initial={editor.editing.initial}
-          clients={clients}
+          clients={editable}
           projects={data.projects}
           canDelete={isManager(data.me) || editor.editing.initial.created_by === data.me.id}
           validate={(v) => (v.status === "terkirim" && !v.sent_date ? "Isi Tanggal Kirim untuk status Terkirim." : null)}
@@ -190,7 +192,9 @@ function Mbr({ data, reload }: { data: AppData; reload: () => Promise<void> }) {
                 const late = r.sentOnTime === false || (!r.report?.sent_date && today > r.dueDate);
                 return (
                   <tr key={`${r.client.id}-${r.type}`} className={late ? "row-red" : ""}>
-                    <td>{r.client.name}</td>
+                    <td>
+                      {r.client.name} <BackupTag show={isBackupClient(data, r.client.id, today)} />
+                    </td>
                     <td>{MBR_TYPE_LABEL[r.type]}</td>
                     <td className="nowrap">{formatDate(r.dueDate)}</td>
                     <td className="nowrap">{r.report?.sent_date ? formatDate(r.report.sent_date) : "—"}</td>
@@ -206,6 +210,7 @@ function Mbr({ data, reload }: { data: AppData; reload: () => Promise<void> }) {
                       <div><FileLink path={r.report?.file_path} label="File" /></div>
                     </td>
                     <td>
+                      {canEdit(r.client.id) ? (
                       <div className="actions">
                         <button className="small-btn" onClick={() => generate(r)}>
                           {r.report ? "Generate ulang draft" : "Generate draft"}
@@ -216,6 +221,9 @@ function Mbr({ data, reload }: { data: AppData; reload: () => Promise<void> }) {
                           </button>
                         )}
                       </div>
+                      ) : (
+                        <span className="muted small">Read-only</span>
+                      )}
                     </td>
                   </tr>
                 );
