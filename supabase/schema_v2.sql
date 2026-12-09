@@ -564,6 +564,19 @@ create policy pmo_files_delete on storage.objects
   for delete to authenticated
   using (bucket_id = 'pmo-files' and (select private.is_admin()));
 
+-- Jika aturan akses main/backup (schema_v3_access.sql) sudah pernah
+-- dijalankan, policy di atas baru saja menimpanya: jalankan ulang v3.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'client_assignments' and column_name = 'role_assignment'
+  ) then
+    raise warning 'Jalankan ulang supabase/schema_v3_access.sql: aturan akses PMO main/backup tertimpa oleh file ini.';
+  end if;
+end;
+$$;
+
 commit;
 
 -- ---------------------------------------------------------------------
