@@ -3,9 +3,9 @@
 import { IconDown, IconUp, IconX } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
-import { Pill } from "@/components/ui";
+import { BackupTag, Pill } from "@/components/ui";
 import { addMonths, formatMonth, formatRupiah, monthOf, todayWIB } from "@/lib/dates";
-import { getSupabase, isManager, myClients, type AppData, type CostItem, type FirstClosing } from "@/lib/supabase";
+import { canEditClient, getSupabase, isBackupClient, isManager, myClients, type AppData, type CostItem, type FirstClosing } from "@/lib/supabase";
 
 export default function FirstClosingPage() {
   return <AppShell>{(data, reload) => <FirstClosingView data={data} reload={reload} />}</AppShell>;
@@ -71,7 +71,7 @@ function FirstClosingView({ data, reload }: { data: AppData; reload: () => Promi
         </div>
       </section>
 
-      {editClient && (
+      {editClient && canEditClient(data, editClient, today) && (
         <ClosingForm
           key={`${editClient}-${month}`}
           clientName={clients.find((c) => c.id === editClient)?.name ?? ""}
@@ -109,7 +109,9 @@ function FirstClosingView({ data, reload }: { data: AppData; reload: () => Promi
                 const pv = find(c.id, prevMonth);
                 return (
                   <tr key={c.id}>
-                    <td>{c.name}</td>
+                    <td>
+                      {c.name} <BackupTag show={isBackupClient(data, c.id, today)} />
+                    </td>
                     <td className="nowrap">
                       {formatRupiah(fc?.gross_revenue)}
                       <div className="small"><Delta cur={fc?.gross_revenue ?? null} prev={pv?.gross_revenue ?? null} /></div>
@@ -134,9 +136,13 @@ function FirstClosingView({ data, reload }: { data: AppData; reload: () => Promi
                       {!fc ? <Pill tone="grey">Belum diisi</Pill> : fc.status === "submitted" ? <Pill tone="green">Submitted</Pill> : <Pill tone="amber">Draft</Pill>}
                     </td>
                     <td>
-                      <button className="secondary small-btn" onClick={() => setEditClient(c.id)}>
-                        {fc ? "Edit" : "Isi"}
-                      </button>
+                      {canEditClient(data, c.id, today) ? (
+                        <button className="secondary small-btn" onClick={() => setEditClient(c.id)}>
+                          {fc ? "Edit" : "Isi"}
+                        </button>
+                      ) : (
+                        <span className="muted small">Read-only</span>
+                      )}
                     </td>
                   </tr>
                 );

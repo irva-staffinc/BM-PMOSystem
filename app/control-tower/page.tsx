@@ -6,7 +6,7 @@ import AppShell from "@/components/AppShell";
 import { ClientFilter, Pill } from "@/components/ui";
 import { STATUS_LABEL, computeKpis, type KpiResult } from "@/lib/kpi";
 import { addDays, formatDate, monthOf, todayWIB } from "@/lib/dates";
-import { getSupabase, isManager, myClients, type AppData, type Client, type Rag } from "@/lib/supabase";
+import { assignedRole, canEditClient, getSupabase, isManager, type AppData, type Client, type Rag } from "@/lib/supabase";
 import {
   RAG_LABEL,
   clientFlags,
@@ -28,7 +28,13 @@ export default function ControlTowerPage() {
 
 interface CardModel {
   client: Client;
+  /** Peran user login di klien ini. "view" = PMO lain, hanya lihat Control Tower. */
+  access: "manager" | "main" | "secondary" | "view";
+  canEdit: boolean;
+  /** Checklist, red flag & KPI PMO hanya untuk BM dan PMO main/secondary (RLS). */
+  detail: boolean;
   pics: string[];
+  backups: string[];
   rag: Rag;
   ragSaved: boolean;
   checklist: FridayChecklist;
@@ -44,11 +50,14 @@ function buildCards(data: AppData, clients: Client[], today: string): CardModel[
   const month = monthOf(today);
   const userName = new Map(data.users.map((u) => [u.id, u.name]));
   return clients.map((client) => {
-    const flags = clientFlags(data, client, today);
+    const role = assignedRole(data, client.id, today);
+    const access: CardModel["access"] = isManager(data.me) ? "manager" : role ?? "view";
+    const detail = access !== "view";
+    const flags = detail ? clientFlags(data, client, today) : [];
     const item = data.v2.controlTower.find((i) => i.client_id === client.id && i.meeting_date === cycle.meeting);
     const lastWeek = data.v2.controlTower.find((i) => i.client_id === client.id && i.meeting_date === addDays(cycle.meeting, -7));
     const projectKpis = data.v2.projectKpis.filter((k) => k.client_id === client.id && k.period === month);
-    const kpis = projectKpis.length
+    const kpis = projectKpis.length || !detail
       ? []
       : computeKpis({
           month,
@@ -58,14 +67,22 @@ function buildCards(data: AppData, clients: Client[], today: string): CardModel[
           entries: data.entries.filter((e) => e.client_id === client.id),
           v2: data.v2,
         });
-    const pics = data.assignments
-      .filter((a) => a.client_id === client.id && a.start_date <= today && (!a.end_date || a.end_date >= today))
-      .map((a) => userName.get(a.user_id))
-      .filter((n): n is string => Boolean(n));
+    const active = data.assignments.filter(
+      (a) => a.client_id === client.id && a.start_date <= today && (!a.end_date || a.end_date >= today),
+    );
+    const names = (main: boolean) =>
+      active
+        .filter((a) => ((a.role_assignment ?? "main") === "main") === main)
+        .map((a) => userName.get(a.user_id))
+        .filter((n): n is string => Boolean(n));
     return {
       client,
-      pics,
-      rag: item?.rag ?? suggestedRag(flags),
+      access,
+      canEdit: canEditClient(data, client.id, today),
+      detail,
+      pics: names(true),
+      backups: names(false),
+      rag: item?.rag ?? (detail ? suggestedRag(flags) : "green"),
       ragSaved: Boolean(item),
       checklist: fridayChecklist(data, client.id, today),
       flags,
@@ -80,14 +97,17 @@ function buildCards(data: AppData, clients: Client[], today: string): CardModel[
 function ControlTower({ data, reload }: { data: AppData; reload: () => Promise<void> }) {
   const today = todayWIB();
   const cycle = weekCycle(today);
-  const clients = myClients(data, today);
+  // Weekly Meeting Senin: semua PMO melihat SEMUA klien aktif (read-only);
+  // tombol edit hanya muncul di klien miliknya (canEdit), dan RLS menolak
+  // tulisan ke klien lain.
+  const clients = data.allClients.filter((c) => c.status === "active");
   const [clientId, setClientId] = useState("");
   const [present, setPresent] = useState<number | null>(null);
   const manager = isManager(data.me);
 
   const shown = clients.filter((c) => !clientId || c.id === clientId);
   const cards = buildCards(data, shown, today);
-  const notReady = cards.filter((c) => !c.checklist.ready);
+  const notReady = cards.filter((c) => c.detail && !c.checklist.ready);
   const pmos = pmoUpdateStatus(data, today, clients);
 
   async function enterPresentation() {
@@ -104,7 +124,7 @@ function ControlTower({ data, reload }: { data: AppData; reload: () => Promise<v
     if (document.fullscreenElement) void document.exitFullscreen?.();
   }, []);
 
-  if (present !== null && cards.length > 0) {
+  if (manager && present !== null && cards.length > 0) {
     return (
       <Presentation
         cards={cards}
@@ -129,9 +149,11 @@ function ControlTower({ data, reload }: { data: AppData; reload: () => Promise<v
           </div>
           <div className="actions">
             <ClientFilter clients={clients} value={clientId} onChange={setClientId} />
-            <button onClick={enterPresentation} disabled={cards.length === 0}>
-              <IconPlay size={14} /> Presentation mode
-            </button>
+            {manager && (
+              <button onClick={enterPresentation} disabled={cards.length === 0}>
+                <IconPlay size={14} /> Presentation mode
+              </button>
+            )}
           </div>
         </div>
         {pmos.length > 0 && (
@@ -146,7 +168,12 @@ function ControlTower({ data, reload }: { data: AppData; reload: () => Promise<v
             ))}
           </div>
         )}
-        {!manager && <p className="muted small">Anda melihat klien yang di-assign ke Anda. BM melihat semua PMO.</p>}
+        {!manager && (
+          <p className="muted small">
+            Semua klien tampil read-only untuk Weekly Meeting Senin. Anda hanya bisa mengedit klien di mana Anda PMO main;
+            checklist, red flag &amp; KPI PMO hanya terlihat untuk klien Anda (main/backup).
+          </p>
+        )}
       </section>
 
       {notReady.length > 0 ? (
@@ -258,14 +285,18 @@ function ClientCard({ card, meeting, onSaved }: { card: CardModel; meeting: stri
       <div className="toolbar">
         <div>
           <h3>{card.client.name}</h3>
-          <p className="muted small">PMO: {card.pics.join(", ") || "—"}</p>
+          <p className="muted small">
+            PMO: {card.pics.join(", ") || "—"}
+            {card.backups.length > 0 && ` · Backup: ${card.backups.join(", ")}`}
+          </p>
         </div>
         <div className="actions">
+          <AccessPill access={card.access} />
           <Pill tone={RAG_TONE[card.rag]}>
             {RAG_LABEL[card.rag]}
-            {!card.ragSaved && " (otomatis)"}
+            {!card.ragSaved && (card.detail ? " (otomatis)" : " (belum diisi)")}
           </Pill>
-          {!editing && (
+          {card.canEdit && !editing && (
             <button className="secondary small-btn" onClick={() => setEditing(true)}>
               Edit problem / action plan
             </button>
@@ -274,6 +305,7 @@ function ClientCard({ card, meeting, onSaved }: { card: CardModel; meeting: stri
       </div>
 
       <div className="ct-grid">
+        {card.detail ? (
         <div>
           <h4>Checklist Jumat</h4>
           <Checklist c={card.checklist} />
@@ -290,8 +322,13 @@ function ClientCard({ card, meeting, onSaved }: { card: CardModel; meeting: stri
             </>
           )}
         </div>
+        ) : (
+          <p className="muted small read-only-note">
+            Checklist Jumat &amp; red flag hanya terlihat oleh PMO klien ini dan BM.
+          </p>
+        )}
         <div>
-          {editing ? (
+          {editing && card.canEdit ? (
             <div className="form">
               <label>
                 RAG
@@ -328,10 +365,26 @@ function ClientCard({ card, meeting, onSaved }: { card: CardModel; meeting: stri
           )}
         </div>
       </div>
-      <h4>{card.projectKpis.length ? "KPI Project Klien" : "KPI PMO"}</h4>
-      <KpiBlock card={card} />
+      {(card.projectKpis.length > 0 || card.detail) && (
+        <>
+          <h4>{card.projectKpis.length ? "KPI Project Klien" : "KPI PMO"}</h4>
+          <KpiBlock card={card} />
+        </>
+      )}
     </section>
   );
+}
+
+const ACCESS_PILL: Record<CardModel["access"], { tone: "blue" | "grey" | "amber"; text: string } | null> = {
+  manager: null,
+  main: { tone: "blue", text: "Klien Anda" },
+  secondary: { tone: "amber", text: "Backup · read-only" },
+  view: { tone: "grey", text: "Read-only" },
+};
+
+function AccessPill({ access }: { access: CardModel["access"] }) {
+  const p = ACCESS_PILL[access];
+  return p ? <Pill tone={p.tone}>{p.text}</Pill> : null;
 }
 
 function IssueView({ card }: { card: CardModel }) {

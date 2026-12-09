@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { isManager, type AppData, type Client } from "@/lib/supabase";
+import { assignedRole, isManager, type AppData, type Client } from "@/lib/supabase";
 import { RecordForm, type Field } from "@/components/ui";
 import {
   STATUS_LABEL,
@@ -42,7 +42,10 @@ export default function ClientList({ data, onChanged }: { data: AppData; onChang
       .filter(
         (a) => a.client_id === clientId && a.start_date <= today && (!a.end_date || a.end_date >= today),
       )
-      .map((a) => userName.get(a.user_id))
+      .map((a) => {
+        const n = userName.get(a.user_id);
+        return n && (a.role_assignment ?? "main") === "secondary" ? `${n} (backup)` : n;
+      })
       .filter((n): n is string => Boolean(n));
 
   return (
@@ -105,6 +108,12 @@ export default function ClientList({ data, onChanged }: { data: AppData; onChang
                 <tr key={c.id}>
                   <td>
                     <strong>{c.name}</strong>
+                    {!isAdmin &&
+                      (assignedRole(data, c.id, today) === "secondary" ? (
+                        <span className="pill tone-amber backup-tag">Backup · read-only</span>
+                      ) : (
+                        <span className="pill tone-blue backup-tag">Main</span>
+                      ))}
                     {ongoing.length > 0 && (
                       <div className="muted small">{ongoing.map((p) => p.name).join(" · ")}</div>
                     )}

@@ -471,3 +471,33 @@ Per klien per bulan: Gross Revenue, Gross Margin, %GPM (= margin ÷ revenue), br
 
 `invoices`, `invoice_tracker_updates`, `ams_positions`, `ams_candidates`, `client_project_kpis`, `control_tower_items`, `mbr_reports`, `first_closings`, `client_surveys`, `pks_records`, `worker_contracts`, `project_documents`, plus kolom pengaturan di `clients` (`requires_bast_gr`, `bast_gr_warning_days`, `invoice_max_send_days`, `mbr_types`, `mbr_offline`) dan bucket Storage privat `pmo-files` (path `<client_id>/<folder>/<file>`). Semua tabel memakai RLS: PMO hanya klien yang di-assign, BM/Admin semua.
 
+## 11. Hak Akses (main / backup PMO)
+
+Ditegakkan di database lewat Row Level Security (`supabase/schema_v3_access.sql`) dan
+dicerminkan di frontend (`canEditClient`, `isBackupClient`, `editableClients` di
+`lib/supabase.ts`). Menyembunyikan tombol hanya kenyamanan; tulisan yang tidak berhak
+tetap ditolak database.
+
+`client_assignments.role_assignment`: `main` (PMO utama) atau `secondary` (PMO backup).
+Assignment lama otomatis `main`.
+
+| Area | BM / Admin | PMO main | PMO secondary (backup) | PMO lain |
+|---|---|---|---|---|
+| Dashboard, Klien, Invoice Tracker, Fulfillment AMS, MBR, First Closing, Survey/PKS/Dokumen | Lihat + edit semua | Lihat + edit | Lihat saja (label "Backup · read-only") | Tidak muncul, tidak terbaca |
+| File (POD, PCA, invoice, kontrak) | Download + upload | Download + upload | Download saja | Tidak bisa |
+| Tambah progres KPI | Semua klien | Ya | Tidak | Tidak |
+| Control Tower | Lihat + edit semua, Mode Presentasi | Lihat semua klien; edit klien miliknya | Lihat semua klien; tidak edit klien backup | Lihat semua klien (read-only) |
+| Checklist Jumat, red flag, KPI PMO di Control Tower | Semua | Klien main/backup | Klien main/backup | Disembunyikan (data tidak terbaca) |
+| Verifikasi progres | Ya | Tidak | Tidak | Tidak |
+| Mode Presentasi | Ya | Tidak | Tidak | Tidak |
+| Setting Target KPI, Assignment Klien, Audit Log, Manajemen User | Ya | Tidak | Tidak | Tidak |
+
+Catatan:
+- Yang terbaca semua user aktif hanya: `clients`, `control_tower_items`, `client_project_kpis`.
+  Tabel lain hanya untuk BM dan PMO main/secondary klien tsb.
+- Tabel `users` dan `client_assignments` hanya bisa ditulis BM/Admin; PMO hanya melihat
+  dirinya sendiri dan assignment miliknya.
+- Halaman khusus BM memakai `<AppShell managerOnly>`: PMO melihat "Akses ditolak".
+  Item navigasi dengan `managerOnly: true` tidak tampil untuk PMO.
+- PMO backup tidak dihitung dalam status "PMO sudah update" di Control Tower.
+

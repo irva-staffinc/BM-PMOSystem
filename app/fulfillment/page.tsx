@@ -3,9 +3,9 @@
 import { IconAlert, IconArrowRight, IconFlag } from "@/components/icons";
 import { useState } from "react";
 import AppShell from "@/components/AppShell";
-import { ClientFilter, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
+import { BackupTag, ClientFilter, Pill, RecordForm, useEditor, type Field } from "@/components/ui";
 import { addMonths, formatDate, formatMonth, monthOf, monthPeriod, todayWIB } from "@/lib/dates";
-import { getSupabase, isManager, myClients, type AmsCandidate, type AppData, type CandidateStage } from "@/lib/supabase";
+import { canEditClient, editableClients, getSupabase, isBackupClient, isManager, myClients, type AmsCandidate, type AppData, type CandidateStage } from "@/lib/supabase";
 import {
   STAGES,
   STAGE_LABEL,
@@ -27,7 +27,10 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
   const today = todayWIB();
   const cycle = weekCycle(today);
   const clients = myClients(data, today);
+  const editable = editableClients(data, today);
+  const canEdit = (cid: string) => canEditClient(data, cid, today);
   const [clientId, setClientId] = useState("");
+  const defaultClient = (clientId && canEdit(clientId) ? clientId : editable[0]?.id) || "";
   const [month, setMonth] = useState(monthOf(today));
   const [showDropped, setShowDropped] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,10 +112,10 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
             </p>
           </div>
           <div className="actions">
-            <button className="secondary" onClick={() => editor.open("pos", { client_id: clientId || clients[0]?.id || "", status: "open", qty_cancelled: 0, request_date: today })}>
+            <button className="secondary" disabled={editable.length === 0} onClick={() => editor.open("pos", { client_id: defaultClient, status: "open", qty_cancelled: 0, request_date: today })}>
               + Posisi
             </button>
-            <button onClick={() => editor.open("cand", { client_id: clientId || clients[0]?.id || "", source: "ams", stage: "hr_shortlist" })}>
+            <button disabled={editable.length === 0} onClick={() => editor.open("cand", { client_id: defaultClient, source: "ams", stage: "hr_shortlist" })}>
               + Kandidat
             </button>
           </div>
@@ -148,7 +151,7 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
           title={editor.editing.key.startsWith("pos") ? "Posisi" : "Kandidat"}
           fields={editor.editing.key.startsWith("pos") ? positionFields : candidateFields}
           initial={editor.editing.initial}
-          clients={clients}
+          clients={editable}
           projects={data.projects}
           canDelete={manager || editor.editing.initial.created_by === data.me.id}
           transform={(v) => {
@@ -194,6 +197,7 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
                       {f.stale && <div className="small text-danger with-icon"><IconFlag size={14} /> Tidak bergerak sejak Jumat lalu</div>}
                       {f.notInjected && <div className="small warn-text with-icon"><IconAlert size={14} /> Belum di-inject ke AMS</div>}
                       {c.join_date && <div className="muted small">Join {formatDate(c.join_date)}</div>}
+                      {canEdit(c.client_id) ? (
                       <div className="actions">
                         {next && next !== "injected" && (
                           <button className="small-btn" onClick={() => moveStage(c, next)}>
@@ -209,6 +213,9 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
                           Edit
                         </button>
                       </div>
+                      ) : (
+                        <BackupTag show />
+                      )}
                     </div>
                   );
                 })}
@@ -242,7 +249,9 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
                 const fill = positionFill(p, data.v2.candidates);
                 return (
                   <tr key={p.id}>
-                    <td>{clientName.get(p.client_id)}</td>
+                    <td>
+                      {clientName.get(p.client_id)} <BackupTag show={isBackupClient(data, p.client_id, today)} />
+                    </td>
                     <td>{p.position_title}</td>
                     <td>
                       {p.qty_requested}
@@ -254,9 +263,13 @@ function Fulfillment({ data, reload }: { data: AppData; reload: () => Promise<vo
                     <td className="nowrap">{formatDate(p.needed_by_date)}</td>
                     <td>{p.status}</td>
                     <td>
-                      <button className="secondary small-btn" onClick={() => editor.open(`pos-${p.id}`, { ...p })}>
-                        Edit
-                      </button>
+                      {canEdit(p.client_id) ? (
+                        <button className="secondary small-btn" onClick={() => editor.open(`pos-${p.id}`, { ...p })}>
+                          Edit
+                        </button>
+                      ) : (
+                        <span className="muted small">Read-only</span>
+                      )}
                     </td>
                   </tr>
                 );

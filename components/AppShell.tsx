@@ -4,14 +4,15 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
-import { ROLE_LABEL, getSupabase, loadAppData, supabaseConfigured, type AppData } from "@/lib/supabase";
+import { ROLE_LABEL, getSupabase, isManager, loadAppData, supabaseConfigured, type AppData } from "@/lib/supabase";
 import { formatDate, todayWIB } from "@/lib/dates";
 import { weekCycle } from "@/lib/v2";
 import {
   IconClipboard, IconFile, IconGauge, IconLogout, IconReceipt, IconTower, IconUsers, IconWallet,
 } from "@/components/icons";
 
-type NavItem = { href: string; label: string; icon: ReactNode };
+/** managerOnly: hanya tampil untuk BM/Admin (mis. Setting Target KPI, Assignment Klien, Audit Log, Manajemen User). */
+type NavItem = { href: string; label: string; icon: ReactNode; managerOnly?: boolean };
 
 /** Navigasi dikelompokkan mengikuti ritme kerja: mingguan (Jumat → Senin), KPI, bulanan. */
 export const NAV: { group: string; items: NavItem[] }[] = [
@@ -41,10 +42,17 @@ export const NAV: { group: string; items: NavItem[] }[] = [
 export default function AppShell({
   children,
   bare = false,
+  managerOnly = false,
 }: {
   children: (data: AppData, reload: () => Promise<void>) => ReactNode;
   /** Tanpa header/navigasi (dipakai mode presentasi). */
   bare?: boolean;
+  /**
+   * Halaman khusus BM/Admin. PMO melihat pesan "akses ditolak" dan halaman
+   * tidak dirender. Database tetap menolak lewat RLS (users,
+   * client_assignments, pengaturan klien hanya bisa ditulis BM/Admin).
+   */
+  managerOnly?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -136,7 +144,12 @@ export default function AppShell({
     );
   }
 
-  if (bare) return <>{children(data, reload)}</>;
+  const manager = isManager(data.me);
+  const denied = managerOnly && !manager;
+  // Kolom role_assignment belum ada = schema_v3_access.sql belum dijalankan.
+  const accessMigrationMissing = data.assignments.length > 0 && !("role_assignment" in data.assignments[0]);
+
+  if (bare) return <>{denied ? null : children(data, reload)}</>;
 
   const cycle = weekCycle(todayWIB());
 
@@ -162,7 +175,7 @@ export default function AppShell({
           {NAV.map((g) => (
             <div key={g.group} className="side-group">
               <span className="side-group-label">{g.group}</span>
-              {g.items.map((n) => (
+              {g.items.filter((n) => manager || !n.managerOnly).map((n) => (
                 <Link
                   key={n.href}
                   href={n.href}
@@ -195,7 +208,21 @@ export default function AppShell({
             <code>supabase/schema_v2.sql</code> di Supabase SQL Editor.
           </div>
         )}
-        {children(data, reload)}
+        {manager && accessMigrationMissing && (
+          <div className="banner banner-warning" style={{ marginBottom: 20 }}>
+            Aturan akses PMO main/backup belum aktif di database. Jalankan{" "}
+            <code>supabase/schema_v3_access.sql</code> di Supabase SQL Editor.
+          </div>
+        )}
+        {denied ? (
+          <section className="card">
+            <h2>Akses ditolak</h2>
+            <p className="muted">Halaman ini khusus Business Manager (BM) / Admin.</p>
+            <Link href="/">Kembali ke Dashboard</Link>
+          </section>
+        ) : (
+          children(data, reload)
+        )}
       </main>
     </div>
   );

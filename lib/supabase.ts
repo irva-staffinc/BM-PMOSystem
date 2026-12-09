@@ -1,3 +1,4 @@
+import { todayWIB } from "./dates";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 // Diisi saat build dari env Vercel (lihat next.config.ts).
@@ -66,12 +67,17 @@ export interface Client {
   mbr_offline?: boolean;
 }
 
+/** main = PMO utama (lihat + edit). secondary = PMO backup (hanya lihat). */
+export type AssignmentRole = "main" | "secondary";
+
 export interface ClientAssignment {
   id: string;
   client_id: string;
   user_id: string;
   start_date: string;
   end_date: string | null;
+  /** Kosong jika schema_v3_access.sql belum dijalankan; dianggap "main". */
+  role_assignment?: AssignmentRole | null;
 }
 
 export interface Project {
@@ -342,7 +348,14 @@ export interface AppData {
   me: AppUser;
   /** BM/Admin: semua user. PMO: hanya dirinya sendiri (RLS). */
   users: AppUser[];
+  /**
+   * Klien yang boleh dilihat di semua halaman: BM/Admin semua klien,
+   * PMO klien main + secondary (backup). Dipakai Dashboard, Invoice,
+   * Fulfillment, MBR, First Closing, Survey/PKS/Dokumen.
+   */
   clients: Client[];
+  /** Semua klien (RLS: terbaca semua user aktif). Hanya untuk Control Tower. */
+  allClients: Client[];
   assignments: ClientAssignment[];
   projects: Project[];
   entries: ProgressEntry[];
@@ -415,11 +428,22 @@ export async function loadAppData(authUserId: string): Promise<AppData | null> {
     (v2[t.key] as unknown[]) = rows;
   });
 
+  const me = meRes.data as AppUser;
+  const allClients = (clients.data ?? []) as Client[];
+  const assignmentRows = (assignments.data ?? []) as ClientAssignment[];
+  // PMO: hanya klien dengan assignment aktif (main/secondary). RLS juga
+  // memblok data klien lain; filter ini menjaga daftar klien tetap rapi
+  // karena tabel clients sendiri terbaca semua user (Control Tower).
+  const visible = isManager(me)
+    ? allClients
+    : allClients.filter((c) => assignedRole({ me, assignments: assignmentRows }, c.id) !== null);
+
   return {
-    me: meRes.data as AppUser,
+    me,
     users: (users.data ?? []) as AppUser[],
-    clients: (clients.data ?? []) as Client[],
-    assignments: (assignments.data ?? []) as ClientAssignment[],
+    clients: visible,
+    allClients,
+    assignments: assignmentRows,
     projects: (projects.data ?? []) as Project[],
     entries: ((entries.data ?? []) as ProgressEntry[]).map((e) => ({
       ...e,
@@ -431,16 +455,48 @@ export async function loadAppData(authUserId: string): Promise<AppData | null> {
   };
 }
 
-/** Klien yang boleh diisi user: BM/Admin semua klien aktif, PMO klien yang di-assign saat ini. */
+// ---------------------------------------------------------------------
+// Hak akses per klien (cermin RLS di supabase/schema_v3_access.sql).
+// Frontend memakai ini untuk menampilkan/menyembunyikan tombol; database
+// tetap menolak tulisan yang tidak berhak.
+// ---------------------------------------------------------------------
+
+type AccessSource = Pick<AppData, "me" | "assignments">;
+
+/** Peran user login di sebuah klien hari ini (WIB): main, secondary, atau null. */
+export function assignedRole(data: AccessSource, clientId: string, today = todayWIB()): AssignmentRole | null {
+  let role: AssignmentRole | null = null;
+  for (const a of data.assignments) {
+    if (a.user_id !== data.me.id || a.client_id !== clientId) continue;
+    if (a.start_date > today || (a.end_date && a.end_date < today)) continue;
+    if ((a.role_assignment ?? "main") === "main") return "main";
+    role = "secondary";
+  }
+  return role;
+}
+
+/** BM/Admin: semua klien. PMO: hanya klien di mana dia main PMO. */
+export function canEditClient(data: AccessSource, clientId: string | null | undefined, today = todayWIB()): boolean {
+  if (isManager(data.me)) return true;
+  if (!clientId) return false;
+  return assignedRole(data, clientId, today) === "main";
+}
+
+/** TRUE jika user login adalah PMO backup (secondary) klien ini: read-only. */
+export function isBackupClient(data: AccessSource, clientId: string, today = todayWIB()): boolean {
+  return !isManager(data.me) && assignedRole(data, clientId, today) === "secondary";
+}
+
+/** Klien aktif yang boleh DILIHAT: BM semua, PMO main + secondary. */
 export function myClients(data: AppData, today: string): Client[] {
   const active = data.clients.filter((c) => c.status === "active");
   if (isManager(data.me)) return active;
-  const mine = new Set(
-    data.assignments
-      .filter((a) => a.user_id === data.me.id && a.start_date <= today && (!a.end_date || a.end_date >= today))
-      .map((a) => a.client_id),
-  );
-  return active.filter((c) => mine.has(c.id));
+  return active.filter((c) => assignedRole(data, c.id, today) !== null);
+}
+
+/** Klien aktif yang boleh DIEDIT (pilihan di form tambah data): BM semua, PMO hanya main. */
+export function editableClients(data: AppData, today: string): Client[] {
+  return myClients(data, today).filter((c) => canEditClient(data, c.id, today));
 }
 
 // ---------------------------------------------------------------------

@@ -670,3 +670,7 @@ body:has(.login-card) { background: var(--night); }
 @media (max-width: 640px) {
   .chart-row { grid-template-columns: 1fr; }
 }
+
+/* Hak akses: penanda klien backup / read-only */
+.backup-tag { margin-left: 6px; vertical-align: middle; font-size: 11px; }
+.read-only-note { align-self: start; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--lavender); margin: 0; }

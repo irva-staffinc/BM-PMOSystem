@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { getSupabase, type AppData } from "@/lib/supabase";
+import { editableClients, getSupabase, type AppData } from "@/lib/supabase";
 import { KPI_DEFINITIONS, kpiById, monthOf, todayWIB } from "@/lib/kpi";
 
 const FORM_KPIS = KPI_DEFINITIONS.filter((d) => d.eventTypes.length > 0);
@@ -9,7 +9,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 export default function ProgressForm({ data, onSaved }: { data: AppData; onSaved: () => void }) {
   const today = todayWIB();
-  const clients = data.clients.filter((c) => c.status === "active");
+  // Hanya klien di mana user PMO main (BM: semua). Backup tidak bisa menambah progres (RLS).
+  const clients = editableClients(data, todayWIB());
 
   const [clientId, setClientId] = useState(clients[0]?.id ?? "");
   const [kpiId, setKpiId] = useState(FORM_KPIS[0].id);
@@ -99,7 +100,7 @@ export default function ProgressForm({ data, onSaved }: { data: AppData; onSaved
     return (
       <div className="card">
         <h2>Tambah Progres</h2>
-        <p className="muted">Belum ada klien aktif yang di-assign ke Anda. Hubungi Business Manager (BM).</p>
+        <p className="muted">Belum ada klien aktif di mana Anda PMO main. Klien backup hanya bisa dilihat. Hubungi Business Manager (BM).</p>
       </div>
     );
   }
