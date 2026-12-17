@@ -515,3 +515,18 @@ Catatan:
 - Area aman iPhone (notch/home bar) dihormati lewat `viewport-fit=cover` + `env(safe-area-inset-*)`.
 - **Menu bawah (HP):** Dashboard · Tower (Control Tower) · Invoice · Fulfillment · Lainnya. "Lainnya" membuka lembar dari bawah berisi Survey/PKS & Dokumen, MBR, First Closing, tanggal siklus (Update Jumat / Meeting Senin), nama & peran, serta tombol Keluar. Tutup dengan ketuk area gelap, Esc, atau memilih halaman. Menu bawah disembunyikan saat mengetik (keyboard terbuka) dan tertutup oleh Mode Presentasi. Urutan menu diatur di `BOTTOM_NAV` pada `components/AppShell.tsx`.
 - Label kartu tabel diisi oleh `AppShell` (atribut `data-label` pada `<td>`), jadi tabel baru otomatis ikut asalkan dibungkus `<div className="table-wrap">`.
+
+## 13. Brand Irva Stream
+
+| Warna | Hex | Dipakai untuk |
+|---|---|---|
+| Deep Navy | `#0B1B3D` | Sidebar, top bar, layar login, Mode Presentasi, teks utama |
+| Emerald Green | `#10B981` | Isi tombol utama (teks navy, kontras 6.7:1) |
+| Emerald gelap | `#047857` | Link, fokus, menu aktif, teks aksen di atas putih (kontras 5.5:1) |
+| Mint Aqua | `#00C897` | Penanda menu aktif di sidebar (di atas navy) |
+| Slate Gray | `#64748B` | Teks sekunder |
+| Base White / Light Background | `#FFFFFF` / `#F8FAFC` | Kartu / latar area kerja |
+
+- Token warna ada di `:root` pada `app/globals.css` (`--brand-*`, `--primary*`). Warna status (On Track/At Risk/Off Track) tetap terpisah dari warna brand dan selalu disertai label.
+- Emerald terang tidak dipakai sebagai warna teks di atas putih karena kontrasnya hanya 2.5:1.
+- Aset: `public/brand/irva-logo.png` (logo lengkap, di halaman login), `public/brand/irva-mark.png` (ikon, di sidebar & top bar dalam kotak putih), `app/icon.png` (favicon), `app/apple-icon.png` (ikon layar utama iPhone).

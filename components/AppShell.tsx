@@ -192,7 +192,7 @@ export default function AppShell({
     return (
       <main className="container">
         <div className="card">
-          <h1>KPI Tracker</h1>
+          <h1>Irva Stream — KPI Tracker</h1>
           <p className="error">
             SUPABASE_URL dan SUPABASE_ANON_KEY belum diisi. Isi di Vercel &gt; Settings &gt; Environment
             Variables, lalu redeploy.
@@ -214,7 +214,7 @@ export default function AppShell({
     return (
       <main className="container">
         <div className="card">
-          <h1>KPI Tracker</h1>
+          <h1>Irva Stream — KPI Tracker</h1>
           {state === "unregistered" ? (
             <p>
               Login berhasil sebagai <strong>{session?.user.email}</strong>, tapi akun ini belum tertaut ke data di
@@ -256,7 +256,7 @@ export default function AppShell({
         >
           <IconMenu size={20} />
         </button>
-        <span className="brand-mark" aria-hidden="true">K</span>
+        <span className="brand-mark" aria-hidden="true"><img src="/brand/irva-mark.png" alt="" width={30} height={30} /></span>
         <strong className="topbar-title">{currentLabel}</strong>
         <span className="topbar-cycle" title="Weekly Meeting Senin">
           Senin {formatDate(cycle.meeting)}
@@ -266,10 +266,10 @@ export default function AppShell({
 
       <aside id="app-sidebar" className="sidebar" aria-label="Menu">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">K</span>
+          <span className="brand-mark" aria-hidden="true"><img src="/brand/irva-mark.png" alt="" width={30} height={30} /></span>
           <div>
-            <strong>KPI Tracker</strong>
-            <span>Business Manager &amp; PMO</span>
+            <strong className="brand-name">Irva <em>Stream</em></strong>
+            <span>KPI Tracker · BM &amp; PMO</span>
           </div>
           <button className="ghost icon-btn nav-close" aria-label="Tutup menu" onClick={() => setNavOpen(false)}>
             <IconX size={18} />

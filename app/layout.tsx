@@ -8,7 +8,7 @@ const sans = Inter({ subsets: ["latin"], variable: "--font-sans" });
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "KPI Tracker",
+  title: "Irva Stream — KPI Tracker",
   description: "Pelacakan KPI berbasis progres untuk Business Manager dan tim PMO",
 };
 
@@ -17,7 +17,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#171721",
+  themeColor: "#0B1B3D",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

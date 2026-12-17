@@ -209,8 +209,8 @@ export interface TrendColumn {
   current?: boolean;
 }
 
-/** Gradasi indigo dari bulan terlama ke terbaru; semua lolos kontras teks putih ≥ 3:1. */
-const PILL_RAMP = ["#7a86ec", "#6f7deb", "#6575ea", "#5c6dea", "#5266eb", "#4354d8"];
+/** Gradasi brand emerald → deep navy dari bulan terlama ke terbaru; semua lolos kontras teks putih ≥ 3:1. */
+const PILL_RAMP = ["#059669", "#068162", "#076c5a", "#085753", "#09424b", "#0a2d44"];
 
 export function onTrackPct(c: Record<Status, number>): number | null {
   const applicable = c.on_track + c.at_risk + c.off_track;
