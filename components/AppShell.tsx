@@ -8,21 +8,27 @@ import { ROLE_LABEL, getSupabase, isManager, loadAppData, supabaseConfigured, ty
 import { formatDate, todayWIB } from "@/lib/dates";
 import { weekCycle } from "@/lib/v2";
 import {
-  IconClipboard, IconFile, IconGauge, IconLogout, IconMenu, IconReceipt, IconTower, IconUsers, IconWallet, IconX,
+  IconClipboard, IconFile, IconGauge, IconLogout, IconMenu, IconMore, IconReceipt, IconTower, IconUsers, IconWallet, IconX,
 } from "@/components/icons";
 
-/** managerOnly: hanya tampil untuk BM/Admin (mis. Setting Target KPI, Assignment Klien, Audit Log, Manajemen User). */
-type NavItem = { href: string; label: string; icon: ReactNode; managerOnly?: boolean };
+/**
+ * managerOnly: hanya tampil untuk BM/Admin (mis. Setting Target KPI, Assignment Klien, Audit Log, Manajemen User).
+ * short: label pendek di menu bawah HP.
+ */
+type NavItem = { href: string; label: string; short?: string; icon: ReactNode; managerOnly?: boolean };
+
+/** Menu bawah HP: 4 halaman ritme mingguan; sisanya di "Lainnya". */
+const BOTTOM_NAV = ["/", "/control-tower", "/invoice-tracker", "/fulfillment"];
 
 /** Navigasi dikelompokkan mengikuti ritme kerja: mingguan (Jumat → Senin), KPI, bulanan. */
 export const NAV: { group: string; items: NavItem[] }[] = [
-  { group: "Ringkasan", items: [{ href: "/", label: "Dashboard KPI", icon: <IconGauge /> }] },
+  { group: "Ringkasan", items: [{ href: "/", label: "Dashboard KPI", short: "Dashboard", icon: <IconGauge /> }] },
   {
     group: "Mingguan",
     items: [
-      { href: "/control-tower", label: "Control Tower", icon: <IconTower /> },
-      { href: "/invoice-tracker", label: "Invoice Tracker", icon: <IconReceipt /> },
-      { href: "/fulfillment", label: "Fulfillment AMS", icon: <IconUsers /> },
+      { href: "/control-tower", label: "Control Tower", short: "Tower", icon: <IconTower /> },
+      { href: "/invoice-tracker", label: "Invoice Tracker", short: "Invoice", icon: <IconReceipt /> },
+      { href: "/fulfillment", label: "Fulfillment AMS", short: "Fulfillment", icon: <IconUsers /> },
     ],
   },
   { group: "KPI PMO", items: [{ href: "/pmo-kpi", label: "Survey, PKS & Dokumen", icon: <IconClipboard /> }] },
@@ -64,18 +70,50 @@ export default function AppShell({
   const [navOpen, setNavOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
 
-  // Tutup panel navigasi saat pindah halaman atau menekan Escape; kunci scroll halaman saat terbuka.
-  useEffect(() => setNavOpen(false), [pathname]);
+  /** Sheet "Lainnya" dari menu bawah HP (≤ 640px). */
+  const [moreOpen, setMoreOpen] = useState(false);
+  const overlayOpen = navOpen || moreOpen;
+  const closeOverlays = useCallback(() => {
+    setNavOpen(false);
+    setMoreOpen(false);
+  }, []);
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  // Tutup panel saat pindah halaman atau menekan Escape; kunci scroll halaman saat terbuka.
+  useEffect(() => closeOverlays(), [pathname, closeOverlays]);
   useEffect(() => {
-    if (!navOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    if (!overlayOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeOverlays();
     document.addEventListener("keydown", onKey);
     document.body.classList.add("no-scroll");
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.classList.remove("no-scroll");
     };
-  }, [navOpen]);
+  }, [overlayOpen, closeOverlays]);
+  // Fokus ke item pertama saat sheet "Lainnya" dibuka (keyboard & pembaca layar).
+  useEffect(() => {
+    if (moreOpen) sheetRef.current?.querySelector<HTMLElement>("a, button")?.focus();
+  }, [moreOpen]);
+
+  // Menu bawah disembunyikan saat mengetik: di iPhone elemen fixed bawah
+  // ikut "melompat" di atas keyboard dan menutupi isian.
+  useEffect(() => {
+    const isField = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.tagName === "TEXTAREA" ||
+        el.tagName === "SELECT" ||
+        (el.tagName === "INPUT" && !["checkbox", "radio", "file", "button", "submit"].includes((el as HTMLInputElement).type)));
+    const onIn = (e: FocusEvent) => isField(e.target) && document.body.classList.add("typing");
+    const onOut = () => document.body.classList.remove("typing");
+    document.addEventListener("focusin", onIn);
+    document.addEventListener("focusout", onOut);
+    return () => {
+      document.removeEventListener("focusin", onIn);
+      document.removeEventListener("focusout", onOut);
+      document.body.classList.remove("typing");
+    };
+  }, []);
 
   // Label kolom untuk tampilan tabel-jadi-kartu di HP: setiap <td> diberi
   // data-label dari judul kolom <th>. Berlaku untuk semua tabel tanpa perlu
@@ -200,11 +238,14 @@ export default function AppShell({
   if (bare) return <>{denied ? null : children(data, reload)}</>;
 
   const cycle = weekCycle(todayWIB());
-  const currentLabel =
-    NAV.flatMap((g) => g.items).find((n) => n.href === pathname)?.label ?? "KPI Tracker";
+  const allItems = NAV.flatMap((g) => g.items).filter((n) => manager || !n.managerOnly);
+  const currentLabel = allItems.find((n) => n.href === pathname)?.label ?? "KPI Tracker";
+  const bottomItems = BOTTOM_NAV.map((href) => allItems.find((n) => n.href === href)).filter((n): n is NavItem => Boolean(n));
+  const moreItems = allItems.filter((n) => !BOTTOM_NAV.includes(n.href));
+  const moreActive = moreItems.some((n) => n.href === pathname);
 
   return (
-    <div className={`shell${navOpen ? " nav-open" : ""}`}>
+    <div className={`shell${navOpen ? " nav-open" : ""}${moreOpen ? " more-open" : ""}`}>
       <header className="topbar">
         <button
           className="ghost icon-btn menu-btn"
@@ -221,7 +262,7 @@ export default function AppShell({
           Senin {formatDate(cycle.meeting)}
         </span>
       </header>
-      <div className="scrim" aria-hidden="true" onClick={() => setNavOpen(false)} />
+      <div className="scrim" aria-hidden="true" onClick={closeOverlays} />
 
       <aside id="app-sidebar" className="sidebar" aria-label="Menu">
         <div className="brand">
@@ -295,6 +336,71 @@ export default function AppShell({
           children(data, reload)
         )}
       </main>
+
+      {/* Menu bawah ala aplikasi mobile — hanya tampil ≤ 640px (lihat globals.css) */}
+      <nav className="bottom-nav" aria-label="Navigasi bawah">
+        {bottomItems.map((n) => (
+          <Link
+            key={n.href}
+            href={n.href}
+            className={pathname === n.href ? "active" : ""}
+            aria-current={pathname === n.href ? "page" : undefined}
+          >
+            {n.icon}
+            <span>{n.short ?? n.label}</span>
+          </Link>
+        ))}
+        <button
+          type="button"
+          className={moreActive || moreOpen ? "active" : ""}
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          aria-controls="more-sheet"
+          onClick={() => setMoreOpen((v) => !v)}
+        >
+          <IconMore />
+          <span>Lainnya</span>
+        </button>
+      </nav>
+
+      <div
+        id="more-sheet"
+        ref={sheetRef}
+        className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu lainnya"
+        hidden={!moreOpen}
+      >
+        <span className="sheet-handle" aria-hidden="true" />
+        <div className="sheet-cycle">
+          <span>Update Jumat <strong>{formatDate(cycle.friday)}</strong></span>
+          <span>Meeting Senin <strong>{formatDate(cycle.meeting)}</strong></span>
+        </div>
+        <nav className="sheet-nav" aria-label="Halaman lainnya">
+          {moreItems.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href}
+              className={pathname === n.href ? "active" : ""}
+              aria-current={pathname === n.href ? "page" : undefined}
+              onClick={closeOverlays}
+            >
+              {n.icon}
+              <span>{n.label}</span>
+            </Link>
+          ))}
+        </nav>
+        <div className="sheet-user">
+          <div>
+            <strong>{data.me.name}</strong>
+            <span>{ROLE_LABEL[data.me.role] ?? data.me.role}</span>
+          </div>
+          <button className="secondary" onClick={logout}>
+            <IconLogout size={16} /> Keluar
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -45,6 +45,9 @@ export const IconPlay = (p: IconProps) => (
 export const IconCheck = (p: IconProps) => (
   <Svg {...p}><path d="M20 6 9 17l-5-5" /></Svg>
 );
+export const IconMore = (p: IconProps) => (
+  <Svg {...p}><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></Svg>
+);
 export const IconMenu = (p: IconProps) => (
   <Svg {...p}><path d="M4 6h16" /><path d="M4 12h16" /><path d="M4 18h16" /></Svg>
 );
