@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
@@ -10,6 +10,14 @@ const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], 
 export const metadata: Metadata = {
   title: "KPI Tracker",
   description: "Pelacakan KPI berbasis progres untuk Business Manager dan tim PMO",
+};
+
+// viewport-fit=cover: konten memakai seluruh layar iPhone; area notch/home bar diatur lewat env(safe-area-inset-*).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#171721",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

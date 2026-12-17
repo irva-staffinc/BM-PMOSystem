@@ -23,6 +23,27 @@
 begin;
 
 -- ---------------------------------------------------------------------
+-- 0. Cek prasyarat: schema_v1.sql dan schema_v2.sql harus sudah jalan
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_missing text;
+begin
+  select string_agg(t, ', ') into v_missing
+  from unnest(array[
+    'client_assignments', 'invoices', 'invoice_tracker_updates', 'ams_positions', 'ams_candidates',
+    'client_project_kpis', 'control_tower_items', 'mbr_reports', 'first_closings',
+    'client_surveys', 'pks_records', 'worker_contracts', 'project_documents'
+  ]) as t
+  where to_regclass('public.' || t) is null;
+
+  if v_missing is not null then
+    raise exception 'Tabel belum ada: %. Jalankan supabase/schema_v1.sql lalu supabase/schema_v2.sql dulu, baru file ini. Tidak ada perubahan yang disimpan.', v_missing;
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------
 -- 1. Kolom role_assignment di client_assignments
 -- ---------------------------------------------------------------------
 alter table public.client_assignments

@@ -276,6 +276,7 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
 
       <section className="card">
         <h3>CSAT per klien · {kpis[0].period.label}</h3>
+        <div className="table-wrap">
         <table>
           <thead>
             <tr>
@@ -307,6 +308,7 @@ export default function Dashboard({ data, onChanged }: { data: AppData; onChange
             )}
           </tbody>
         </table>
+        </div>
       </section>
 
       <section className="card">
