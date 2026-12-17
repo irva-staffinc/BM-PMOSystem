@@ -67,12 +67,9 @@ export default function LoginPage() {
   return (
     <main className="container narrow">
       <form className="card form login-card" onSubmit={loginWithPassword}>
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">K</span>
-          <div>
-            <strong>KPI Tracker</strong>
-            <span>Business Manager &amp; PMO</span>
-          </div>
+        <div className="login-logo">
+          <img src="/brand/irva-logo.png" alt="Irva Stream — KPI Tracker" width={1200} height={258} />
+          <span>Business Manager &amp; PMO</span>
         </div>
         <h1>Masuk</h1>
         <p className="muted small">Masuk dengan akun yang sudah diundang Business Manager (BM).</p>
