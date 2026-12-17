@@ -158,20 +158,9 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--grey-
 .narrow { max-width: 400px; padding-top: 12vh; }
 .loading-screen { display: grid; place-items: center; min-height: 60vh; }
 
-@media (max-width: 900px) {
-  .shell { grid-template-columns: 1fr; background: var(--bg); }
-  .sidebar {
-    position: sticky; height: auto; z-index: 20; flex-direction: row; align-items: center; gap: 12px;
-    padding: 10px 12px; overflow-x: auto;
-  }
-  .brand > div span, .cycle, .side-group-label, .side-user > div { display: none; }
-  .side-nav { flex-direction: row; gap: 2px; }
-  .side-group { flex-direction: row; }
-  .side-nav a { white-space: nowrap; }
-  .side-nav a.active::before { display: none; }
-  .side-user { border: 0; padding: 0; }
-  .content { padding: 20px 14px 56px; }
-}
+/* Top bar & panel navigasi: hanya tampil ≤ 1024px (lihat bagian Responsif di akhir file) */
+.topbar, .scrim, .nav-close { display: none; }
+
 
 /* ------------------------------------------------------------------ */
 /* Layout helpers                                                     */
@@ -674,3 +663,183 @@ body:has(.login-card) { background: var(--night); }
 /* Hak akses: penanda klien backup / read-only */
 .backup-tag { margin-left: 6px; vertical-align: middle; font-size: 11px; }
 .read-only-note { align-self: start; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--lavender); margin: 0; }
+
+/* ================================================================== */
+/* Responsif                                                          */
+/*   ≤ 1024px : tablet potret & HP — sidebar jadi panel geser          */
+/*   ≤ 640px  : HP — tabel jadi kartu, toolbar bertumpuk               */
+/*   pointer: coarse : target sentuh ≥ 44px                            */
+/* ================================================================== */
+
+/* Elemen fleks/grid boleh menyusut lebih kecil dari isinya (cegah halaman melebar) */
+.stack > *, .chart-row > *, .grid > *, .ct-grid > *, .toolbar > *, .card { min-width: 0; }
+body.no-scroll { overflow: hidden; }
+
+/* Tabel yang digeser: kolom pertama menempel supaya baris tetap terbaca */
+.table-wrap { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+
+@media (max-width: 1024px) {
+  .shell { grid-template-columns: minmax(0, 1fr); background: var(--bg); }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 10px;
+    padding: 8px 14px; min-height: 56px; background: var(--night); color: var(--on-dark);
+    padding-top: max(8px, env(safe-area-inset-top));
+  }
+  .topbar .menu-btn { color: var(--on-dark); width: 40px; min-height: 40px; }
+  .topbar .menu-btn:hover { background: rgba(175, 178, 206, 0.14); color: #fff; }
+  .topbar .brand-mark { width: 26px; height: 26px; font-size: 13px; border-radius: 8px; flex: none; }
+  .topbar-title { font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-cycle { margin-left: auto; font-size: 12px; color: var(--fog); white-space: nowrap; }
+
+  .sidebar {
+    position: fixed; z-index: 50; top: 0; bottom: 0; left: 0; height: auto;
+    width: min(300px, 86vw); padding-top: max(22px, env(safe-area-inset-top));
+    transform: translateX(-102%); visibility: hidden;
+    transition: transform 220ms ease, visibility 0s linear 220ms;
+    box-shadow: 12px 0 32px rgba(10, 10, 20, 0.28);
+  }
+  .nav-open .sidebar { transform: none; visibility: visible; transition: transform 220ms ease; }
+  .nav-close { display: inline-grid; place-items: center; margin-left: auto; color: var(--fog); }
+  .nav-close:hover { color: #fff; background: rgba(175, 178, 206, 0.14); }
+  .scrim {
+    display: block; position: fixed; inset: 0; z-index: 40; background: rgba(15, 15, 24, 0.46);
+    opacity: 0; pointer-events: none; transition: opacity 220ms ease;
+  }
+  .nav-open .scrim { opacity: 1; pointer-events: auto; }
+  .side-nav a { padding: 11px 12px; }
+
+  .content { padding: 24px 24px 72px; }
+
+  /* Tabel lebar di tablet: geser horizontal, kolom pertama menempel */
+  .table-wrap td:first-child, .table-wrap th:first-child { position: sticky; left: 0; z-index: 1; }
+  .table-wrap td:first-child { background: var(--surface); box-shadow: 1px 0 0 var(--line); }
+  .table-wrap tr.row-red td:first-child { background: #fdf3f2; }
+
+  /* Kanban: geser per kolom */
+  .kanban {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 72%);
+    grid-template-columns: none; overflow-x: auto; scroll-snap-type: x mandatory;
+    padding-bottom: 8px; margin: 0 -24px; padding-left: 24px; padding-right: 24px; scroll-padding: 0 24px;
+  }
+  .kanban-col { scroll-snap-align: start; }
+
+  .ct-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .content { padding: 18px 14px 64px; }
+  .card { padding: 18px 16px; border-radius: 12px; }
+  .table-wrap { margin: 0 -16px; padding: 0 16px; }
+  .kanban { margin: 0 -14px; padding-left: 14px; padding-right: 14px; grid-auto-columns: 84%; }
+
+  .page-head h2,
+  .content > .stack:not(.plain-stack) > section.card:first-child h2 { font-size: 23px; }
+  .page-head { align-items: stretch; }
+  .page-head label.inline, .page-head select { width: 100%; }
+
+  /* Toolbar & filter: bertumpuk, kontrol selebar layar */
+  .toolbar { flex-direction: column; align-items: stretch; }
+  .toolbar > .actions, .filters { width: 100%; }
+  .toolbar > .actions > select, .filters select, .toolbar > .actions > button, .toolbar > .actions > label.button-like { flex: 1 1 100%; }
+  .tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: none; }
+
+  /* Tabel jadi kartu: baris = kartu, sel = "label : nilai" */
+  .table-wrap { overflow: visible; }
+  .table-wrap table, .table-wrap tbody, .table-wrap tr, .table-wrap td { display: block; width: 100%; }
+  .table-wrap thead { display: none; }
+  .table-wrap table { margin-top: 4px; }
+  .table-wrap tr {
+    padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+  .table-wrap tr.row-red { border-color: #f1c9c4; box-shadow: inset 3px 0 0 var(--red); }
+  /* Label di kiri (absolute) supaya isi sel bertingkat tetap di kolom nilai */
+  .table-wrap td {
+    position: relative; padding: 6px 0 6px min(38%, 140px); min-height: 30px;
+    border: 0; box-shadow: none; background: none !important;
+  }
+  .table-wrap td::before {
+    content: attr(data-label); position: absolute; left: 0; top: 8px; width: calc(min(38%, 140px) - 12px);
+    font-size: 11px; font-weight: 500; line-height: 1.3; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .table-wrap td[data-label=""], .table-wrap td[data-label="Aksi"] { padding-left: 0; }
+  .table-wrap td[data-label=""]::before, .table-wrap td[data-label="Aksi"]::before { display: none; }
+  .table-wrap td[data-label=""]:empty, .table-wrap td[data-label="Aksi"]:empty { display: none; }
+  /* Sel pertama = judul kartu */
+  .table-wrap td:first-child { padding: 0 0 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font-size: 15px; box-shadow: none; }
+  .table-wrap td:first-child::before { display: none; }
+  .table-wrap td[colspan] { border: 0; padding: 0; margin: 0; }
+  .table-wrap td .actions { justify-content: flex-start; }
+  .table-wrap td > .actions:only-child, .table-wrap td[data-label=""] .actions { padding-top: 4px; }
+
+  /* Grafik */
+  .pills-plot { gap: 6px; padding-top: 34px; }
+  .pill-badge { width: 40px; height: 40px; font-size: 11.5px; box-shadow: 0 0 0 5px color-mix(in srgb, var(--c) 22%, transparent); }
+  .pill-col.is-current .pill-badge { width: 44px; height: 44px; font-size: 12px; }
+  .barlist li { grid-template-columns: minmax(80px, 34%) 1fr 44px; gap: 8px; }
+  .overall { padding: 16px 16px 16px 20px; }
+
+  .form-grid { grid-template-columns: 1fr; }
+  .form-card { box-shadow: none; }
+}
+
+/* iOS: input < 16px memicu zoom otomatis saat diketuk */
+@media (max-width: 1024px) and (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+}
+
+/* Layar sentuh: target sentuh minimal 44px (WCAG 2.5.5 / Apple HIG) */
+@media (pointer: coarse) {
+  button, .button-like, select, input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+  button.small-btn, .small-btn { min-height: 40px; padding: 6px 16px; }
+  button.icon-btn { width: 44px; min-height: 44px; }
+  button.link { min-height: 0; padding: 6px 0; }
+  .seg-switch button { min-height: 36px; }
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; }
+  label.inline { min-height: 44px; }
+}
+
+
+/* Mode Presentasi responsif (ditaruh paling akhir agar menimpa aturan 3 kolom di atas) */
+@media (min-width: 901px) and (max-width: 1280px) {
+  .presentation { padding: 24px 32px; }
+  .presentation-title h1 { font-size: 40px; }
+  .presentation-grid { gap: 32px; }
+  .presentation dl.issue dd { font-size: 22px; }
+  .presentation .flags-big li { font-size: 17px; }
+  .presentation .kpi-mini.big .kpi-mini-item { padding: 10px 12px; }
+  .presentation .kpi-mini-name { font-size: 14.5px; }
+  .presentation-foot { bottom: -24px; margin-bottom: -24px; padding-bottom: 18px; }
+}
+@media (max-width: 900px) {
+  .presentation {
+    padding: max(16px, env(safe-area-inset-top)) 16px 18px; font-size: 17px; gap: 14px;
+  }
+  .presentation-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .presentation dl.issue dt { margin-top: 14px; }
+  .presentation dl.issue dd { font-size: 20px; }
+  .presentation .flags-big li { font-size: 16px; }
+  .presentation .kpi-mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .presentation-foot {
+    bottom: -18px; margin-bottom: -18px; padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  .presentation-foot button { flex: 1 1 0; padding: 8px 10px; font-size: 15px; white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .presentation-title h1 { font-size: 26px; }
+  .presentation-head { font-size: 13px; }
+  .presentation .kpi-mini-name { font-size: 14px; }
+}
+@media (max-width: 1024px) {
+  .sidebar { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .content { padding-bottom: max(72px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px), (pointer: coarse) { .kbd-hint { display: none; } }
+@media (max-width: 640px) {
+  .presentation-foot { gap: 8px; }
+  .presentation-foot button { font-size: 14.5px; padding: 8px 6px; min-width: 0; }
+}

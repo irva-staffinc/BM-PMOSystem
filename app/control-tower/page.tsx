@@ -215,6 +215,7 @@ function Checklist({ c }: { c: FridayChecklist }) {
 function KpiBlock({ card, big = false }: { card: CardModel; big?: boolean }) {
   if (card.projectKpis.length) {
     return (
+<div className="table-wrap">
       <table className={big ? "big-table" : ""}>
         <thead>
           <tr>
@@ -238,6 +239,7 @@ function KpiBlock({ card, big = false }: { card: CardModel; big?: boolean }) {
           })}
         </tbody>
       </table>
+      </div>
     );
   }
   return (
@@ -474,7 +476,7 @@ function Presentation({
           Next Klien <IconArrowRight />
         </button>
         <button className="secondary" onClick={onExit}>
-          Keluar (Esc)
+          Keluar <span className="kbd-hint">(Esc)</span>
         </button>
       </footer>
     </div>

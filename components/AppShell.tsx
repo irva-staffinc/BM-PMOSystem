@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
@@ -8,7 +8,7 @@ import { ROLE_LABEL, getSupabase, isManager, loadAppData, supabaseConfigured, ty
 import { formatDate, todayWIB } from "@/lib/dates";
 import { weekCycle } from "@/lib/v2";
 import {
-  IconClipboard, IconFile, IconGauge, IconLogout, IconReceipt, IconTower, IconUsers, IconWallet,
+  IconClipboard, IconFile, IconGauge, IconLogout, IconMenu, IconReceipt, IconTower, IconUsers, IconWallet, IconX,
 } from "@/components/icons";
 
 /** managerOnly: hanya tampil untuk BM/Admin (mis. Setting Target KPI, Assignment Klien, Audit Log, Manajemen User). */
@@ -60,6 +60,54 @@ export default function AppShell({
   const [data, setData] = useState<AppData | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "unregistered" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
+  /** Navigasi sebagai panel geser di tablet potret & HP (≤ 1024px). */
+  const [navOpen, setNavOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+
+  // Tutup panel navigasi saat pindah halaman atau menekan Escape; kunci scroll halaman saat terbuka.
+  useEffect(() => setNavOpen(false), [pathname]);
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    document.addEventListener("keydown", onKey);
+    document.body.classList.add("no-scroll");
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.classList.remove("no-scroll");
+    };
+  }, [navOpen]);
+
+  // Label kolom untuk tampilan tabel-jadi-kartu di HP: setiap <td> diberi
+  // data-label dari judul kolom <th>. Berlaku untuk semua tabel tanpa perlu
+  // mengubah tiap halaman; diperbarui saat isi tabel berubah.
+  useEffect(() => {
+    const root = mainRef.current;
+    if (!root) return;
+    let frame = 0;
+    const label = () => {
+      frame = 0;
+      root.querySelectorAll("table").forEach((table) => {
+        const heads = Array.from(table.querySelectorAll("thead th")).map((th) => th.textContent?.trim() ?? "");
+        table.querySelectorAll("tbody tr").forEach((tr) => {
+          let col = 0;
+          for (const cell of Array.from(tr.children) as HTMLTableCellElement[]) {
+            const text = cell.colSpan > 1 ? "" : heads[col] ?? "";
+            if (cell.dataset.label !== text) cell.dataset.label = text;
+            col += cell.colSpan || 1;
+          }
+        });
+      });
+    };
+    label();
+    const observer = new MutationObserver(() => {
+      if (!frame) frame = requestAnimationFrame(label);
+    });
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [state]);
 
   useEffect(() => {
     if (!supabaseConfigured) return;
@@ -152,16 +200,39 @@ export default function AppShell({
   if (bare) return <>{denied ? null : children(data, reload)}</>;
 
   const cycle = weekCycle(todayWIB());
+  const currentLabel =
+    NAV.flatMap((g) => g.items).find((n) => n.href === pathname)?.label ?? "KPI Tracker";
 
   return (
-    <div className="shell">
-      <aside className="sidebar">
+    <div className={`shell${navOpen ? " nav-open" : ""}`}>
+      <header className="topbar">
+        <button
+          className="ghost icon-btn menu-btn"
+          aria-label="Buka menu"
+          aria-expanded={navOpen}
+          aria-controls="app-sidebar"
+          onClick={() => setNavOpen(true)}
+        >
+          <IconMenu size={20} />
+        </button>
+        <span className="brand-mark" aria-hidden="true">K</span>
+        <strong className="topbar-title">{currentLabel}</strong>
+        <span className="topbar-cycle" title="Weekly Meeting Senin">
+          Senin {formatDate(cycle.meeting)}
+        </span>
+      </header>
+      <div className="scrim" aria-hidden="true" onClick={() => setNavOpen(false)} />
+
+      <aside id="app-sidebar" className="sidebar" aria-label="Menu">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">K</span>
           <div>
             <strong>KPI Tracker</strong>
             <span>Business Manager &amp; PMO</span>
           </div>
+          <button className="ghost icon-btn nav-close" aria-label="Tutup menu" onClick={() => setNavOpen(false)}>
+            <IconX size={18} />
+          </button>
         </div>
 
         <div className="cycle" title="Siklus mingguan: PMO update Jumat, presentasi Senin">
@@ -201,7 +272,7 @@ export default function AppShell({
         </div>
       </aside>
 
-      <main className="content">
+      <main className="content" ref={mainRef}>
         {data.missingTables.length > 0 && (
           <div className="banner banner-warning" style={{ marginBottom: 20 }}>
             Tabel V2 belum ada di database ({data.missingTables.join(", ")}). Jalankan{" "}
