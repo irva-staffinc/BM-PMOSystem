@@ -508,9 +508,10 @@ Catatan:
 |---|---|---|
 | > 1024px | Laptop, iPad lanskap | Sidebar tetap di kiri; tabel penuh |
 | ≤ 1024px | iPad potret, tablet | Top bar + tombol menu; sidebar jadi panel geser (tutup dengan ✕, ketuk area gelap, atau Esc). Tabel lebar bisa digeser dengan kolom pertama menempel. Kanban digeser per kolom |
-| ≤ 640px | HP | Tabel tampil sebagai kartu per baris (label kolom otomatis dari judul tabel). Toolbar & filter bertumpuk selebar layar. Form satu kolom |
+| ≤ 640px | HP | Menu bawah ala aplikasi (lihat di bawah) menggantikan tombol menu. Tabel tampil sebagai kartu per baris (label kolom otomatis dari judul tabel). Toolbar & filter bertumpuk selebar layar. Form satu kolom |
 
 - Layar sentuh: tombol & input minimal 44px; input 16px agar iPhone tidak zoom otomatis.
 - Mode Presentasi: iPad lanskap memuat 9 KPI dalam satu layar; tablet potret & HP satu kolom dengan tombol navigasi tetap terlihat di bawah.
 - Area aman iPhone (notch/home bar) dihormati lewat `viewport-fit=cover` + `env(safe-area-inset-*)`.
+- **Menu bawah (HP):** Dashboard · Tower (Control Tower) · Invoice · Fulfillment · Lainnya. "Lainnya" membuka lembar dari bawah berisi Survey/PKS & Dokumen, MBR, First Closing, tanggal siklus (Update Jumat / Meeting Senin), nama & peran, serta tombol Keluar. Tutup dengan ketuk area gelap, Esc, atau memilih halaman. Menu bawah disembunyikan saat mengetik (keyboard terbuka) dan tertutup oleh Mode Presentasi. Urutan menu diatur di `BOTTOM_NAV` pada `components/AppShell.tsx`.
 - Label kartu tabel diisi oleh `AppShell` (atribut `data-label` pada `<td>`), jadi tabel baru otomatis ikut asalkan dibungkus `<div className="table-wrap">`.
